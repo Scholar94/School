@@ -1,0 +1,2 @@
+# Student manual
+Join with the school ID and invitation code you were given (use the same email). **My portal** shows your published results, attendance, homework (submit your answer), model answers, learning materials, fee receipts and digital ID card. **My exams** lists exams for your class: Start when open; answers save automatically; the timer runs on the time the school server recorded; leaving the exam tab is recorded and reported. You cannot change scores or school records.
