@@ -1,0 +1,6 @@
+# Privacy and data protection (guidance, not legal advice)
+Schools are the data controllers; the platform owner is a processor. Have a lawyer review before commercial use.
+- **Nigeria (NDPA 2023):** lawful basis and purpose for processing; children's data needs parental/guardian consent; breach notification to the NDPC within 72 hours where required; data-subject rights (access, correction, erasure); cross-border transfer safeguards (Firebase/Google servers may be outside Nigeria).
+- **UK GDPR / EU GDPR:** records of processing, data processing agreement with each school, DPIA for large-scale child data, rights requests within one month.
+- **USA:** FERPA (education records, parental access) and COPPA (under-13 data) may apply to US schools.
+Product controls: tenant isolation in rules, append-only audit logs, role-based access, students archived not deleted, retention helper (`core/restore.js`), export for data-subject requests. Not yet built: automated erasure workflow and consent-capture screens.
