@@ -1,0 +1,6 @@
+export const filterBy = (rows, f) => rows.filter(r => Object.entries(f).every(([k, v]) => v == null || v === '' || r[k] === v));
+export const groupAvg = (rows, key, val) => Object.entries(rows.reduce((m, r) => ((m[r[key]] ||= []).push(r[val]), m), {})).map(([k, v]) => ({ key: k, average: Math.round(v.reduce((a, b) => a + b, 0) / v.length * 100) / 100, count: v.length }));
+export const attendanceRate = recs => recs.length ? Math.round(recs.filter(r => r.status === 'present' || r.status === 'late').length / recs.length * 1000) / 10 : null;
+export const collection = (bills, payments) => { const billed = bills.reduce((a, b) => a + b.netMinor, 0), paid = payments.filter(p => p.status === 'verified').reduce((a, p) => a + p.amountMinor, 0); return { billedMinor: billed, collectedMinor: paid, outstandingMinor: billed - paid, rate: billed ? Math.round(paid / billed * 1000) / 10 : null }; };
+export const atRisk = (rows, threshold) => rows.filter(r => r.average < threshold).map(r => r.student.id);
+export function paginate(rows, page, size, sortKey, dir = 'asc') { const s = [...rows].sort((a, b) => (a[sortKey] > b[sortKey] ? 1 : -1) * (dir === 'asc' ? 1 : -1)); return { items: s.slice((page - 1) * size, page * size), total: rows.length, pages: Math.ceil(rows.length / size) }; }
