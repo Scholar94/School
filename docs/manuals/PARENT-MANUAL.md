@@ -1,0 +1,2 @@
+# Parent / guardian manual
+Join with the school ID and invitation code the school issued to your email. The school links your account to your children's admission numbers; you see only those children. **My children** shows results (once published), attendance, approved teacher remarks, homework, fee balances and receipts, learning materials and school notices. Contact the school office to change any record.
