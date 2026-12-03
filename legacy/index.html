@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102a56"><meta name="description" content="ScholarSuite Education ERP — school management, teaching, learning and CBT.">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="public/icon.svg"><link rel="apple-touch-icon" href="public/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ScholarSuite"><link rel="stylesheet" href="styles.css">
+<title>ScholarSuite | Education ERP</title>
+</head>
+<body>
+<div class="app-shell">
+<aside class="sidebar" id="sidebar">
+ <div class="brand"><div class="brand-mark">S<span>+</span></div><div><b>ScholarSuite</b><small>EDUCATION ERP</small></div></div>
+ <div class="school-switch"><div class="school-avatar">GA</div><div><b>Greenfield Academy</b><small>2026/2027 · First Term</small></div><span>⌄</span></div>
+ <div class="nav-label">WORKSPACE</div><nav id="nav">
+ <button class="nav-item active" data-page="dashboard"><i>▦</i> Overview</button>
+ <div class="nav-label">ACADEMICS</div>
+ <button class="nav-item" data-page="students"><i>♙</i> Students <span class="nav-count">248</span></button>
+ <button class="nav-item" data-page="teachers"><i>♧</i> Teachers</button>
+ <button class="nav-item" data-page="classes"><i>▤</i> Classes & Subjects</button>
+ <button class="nav-item" data-page="teacher-portal"><i>♧</i> Teacher workspace</button>
+ <button class="nav-item" data-page="lesson-notes"><i>▧</i> Lesson notes</button>
+ <button class="nav-item" data-page="remarks"><i>☷</i> Student remarks</button>
+ <button class="nav-item" data-page="assessments"><i>✎</i> Assessment & scores</button>
+ <button class="nav-item" data-page="results"><i>▥</i> Results & report cards</button>
+ <button class="nav-item" data-page="cbt"><i>⌘</i> CBT examinations</button>
+ <button class="nav-item" data-page="homework"><i>☷</i> Homework</button>
+ <div class="nav-label">SCHOOL OPERATIONS</div>
+ <button class="nav-item" data-page="attendance"><i>◷</i> Attendance</button>
+ <button class="nav-item" data-page="timetable"><i>▦</i> Timetable & calendar</button>
+ <button class="nav-item" data-page="finance"><i>₦</i> Finance</button>
+ <button class="nav-item" data-page="library"><i>▣</i> Library & resources</button>
+ <button class="nav-item" data-page="parents"><i>♧</i> Parents</button>
+ <button class="nav-item" data-page="student-portal"><i>♙</i> Student portal preview</button>
+ <button class="nav-item" data-page="parent-portal"><i>♧</i> Parent portal preview</button>
+ <div class="nav-label">MANAGEMENT</div>
+ <button class="nav-item" data-page="analytics"><i>⌁</i> Analytics</button>
+ <button class="nav-item" data-page="users"><i>⚙</i> Users & permissions</button>
+ <button class="nav-item" data-page="resellers"><i>◇</i> Resellers & plans</button>
+ <button class="nav-item" data-page="settings"><i>⚙</i> Settings & integrations</button>
+ </nav>
+ <div class="sidebar-bottom"><div class="help-card"><b>Need a hand?</b><p>Visit the help centre for setup guides and support.</p><button class="text-button" data-action="help">Open help centre →</button></div><div class="profile-mini"><div class="avatar">SM</div><div><b>School Administrator</b><small>admin@greenfield.edu</small></div><button aria-label="Profile">···</button></div></div>
+</aside>
+<main class="main-area">
+ <header class="topbar"><button class="mobile-menu" id="menuBtn">☰</button><div class="crumb">Workspace <span>/</span> <b id="crumbTitle">Overview</b></div><div class="top-actions"><div class="term-pill">● 2026/2027 session</div><button class="icon-btn" title="Search" id="searchBtn">⌕</button><button class="icon-btn notification" title="Notifications">♧<em></em></button><div class="top-avatar">SM</div></div></header>
+ <section class="content" id="content"></section>
+ <footer>© 2026 ScholarSuite Education ERP <span>Built for better school operations</span></footer>
+</main></div>
+<div class="toast" id="toast"></div><div class="modal-backdrop" id="modalBackdrop"><div class="modal" id="modal"></div></div>
+<script type="module" src="app.js"></script><script type="module" src="pwa.js"></script>
+</body></html>
