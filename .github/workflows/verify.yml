@@ -2,6 +2,7 @@ name: Verify ScholarSuite
 # CI runs against the committed source and Firestore emulator.
 # Recheck rule fixtures after updates.
 # Validate linked-student read scope.
+# Include full browser acceptance checks.
 
 on:
   push:
