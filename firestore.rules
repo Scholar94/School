@@ -8,7 +8,7 @@ service cloud.firestore {
     function sdoc(s) { return /databases/$(database)/documents/schools/$(s); }
     function memberRaw(s) { return signedIn() && exists(mdoc(s)) && get(mdoc(s)).data.active == true; }
     // Backend enforcement of status and subscription: suspended, pending or expired-beyond-grace schools are locked out of all data.
-    function live(s) { return get(sdoc(s)).data.status == 'active' && (!('subscription' in get(sdoc(s)).data) || request.time.toMillis() < get(sdoc(s)).data.subscription.expiresAt + get(sdoc(s)).data.subscription.get('graceDays', 7) * 86400000); }
+    function live(s) { return get(sdoc(s)).data.status == 'active' && (!('subscription' in get(sdoc(s)).data) || !('expiresAt' in get(sdoc(s)).data.subscription) || request.time.toMillis() < get(sdoc(s)).data.subscription.expiresAt + get(sdoc(s)).data.subscription.get('graceDays', 7) * 86400000); }
     function member(s) { return memberRaw(s) && live(s); }
     // Package features are copied into school.subscription.features by the owner; enforced here, not only in the UI.
     function feat(s, f) { return get(sdoc(s)).data.subscription.get('features', []).hasAny(['*', f]); }
