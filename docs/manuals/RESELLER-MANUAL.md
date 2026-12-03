@@ -1,0 +1,2 @@
+# Reseller manual
+The platform owner creates your reseller record with your email and commission rate. Register with that email and verify it to see your dashboard: referral code, registration link (`?ref=CODE`), sales page link, assigned schools (names and status only, never school data), recorded sales and commission earned. Sales are recorded by the owner after payment is verified. Commission rates are set by the owner.
