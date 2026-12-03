@@ -1,0 +1,23 @@
+{
+ "indexes": [
+  {"collectionGroup":"students","queryScope":"COLLECTION","fields":[{"fieldPath":"tenantId","order":"ASCENDING"},{"fieldPath":"classId","order":"ASCENDING"},{"fieldPath":"lastName","order":"ASCENDING"}]},
+  {"collectionGroup":"lessonNotes","queryScope":"COLLECTION","fields":[{"fieldPath":"tenantId","order":"ASCENDING"},{"fieldPath":"teacherUid","order":"ASCENDING"},{"fieldPath":"createdAt","order":"DESCENDING"}]},
+  {"collectionGroup":"lessonNotes","queryScope":"COLLECTION","fields":[{"fieldPath":"tenantId","order":"ASCENDING"},{"fieldPath":"status","order":"ASCENDING"},{"fieldPath":"createdAt","order":"DESCENDING"}]},
+  {"collectionGroup":"scores","queryScope":"COLLECTION","fields":[{"fieldPath":"tenantId","order":"ASCENDING"},{"fieldPath":"classId","order":"ASCENDING"},{"fieldPath":"subjectId","order":"ASCENDING"},{"fieldPath":"term","order":"ASCENDING"}]},
+  {"collectionGroup":"scores","queryScope":"COLLECTION","fields":[{"fieldPath":"tenantId","order":"ASCENDING"},{"fieldPath":"studentId","order":"ASCENDING"},{"fieldPath":"session","order":"ASCENDING"}]},
+  {"collectionGroup":"attendance","queryScope":"COLLECTION","fields":[{"fieldPath":"tenantId","order":"ASCENDING"},{"fieldPath":"classId","order":"ASCENDING"},{"fieldPath":"date","order":"DESCENDING"}]},
+  {"collectionGroup":"attendance","queryScope":"COLLECTION","fields":[{"fieldPath":"tenantId","order":"ASCENDING"},{"fieldPath":"studentId","order":"ASCENDING"},{"fieldPath":"date","order":"DESCENDING"}]},
+  {"collectionGroup":"bills","queryScope":"COLLECTION","fields":[{"fieldPath":"tenantId","order":"ASCENDING"},{"fieldPath":"studentId","order":"ASCENDING"},{"fieldPath":"session","order":"ASCENDING"},{"fieldPath":"term","order":"ASCENDING"}]},
+  {"collectionGroup":"payments","queryScope":"COLLECTION","fields":[{"fieldPath":"tenantId","order":"ASCENDING"},{"fieldPath":"studentId","order":"ASCENDING"},{"fieldPath":"at","order":"DESCENDING"}]},
+  {"collectionGroup":"homework","queryScope":"COLLECTION","fields":[{"fieldPath":"tenantId","order":"ASCENDING"},{"fieldPath":"classId","order":"ASCENDING"},{"fieldPath":"dueAt","order":"ASCENDING"}]},
+  {"collectionGroup":"submissions","queryScope":"COLLECTION","fields":[{"fieldPath":"tenantId","order":"ASCENDING"},{"fieldPath":"assignmentId","order":"ASCENDING"},{"fieldPath":"submittedAt","order":"DESCENDING"}]},
+  {"collectionGroup":"questions","queryScope":"COLLECTION","fields":[{"fieldPath":"tenantId","order":"ASCENDING"},{"fieldPath":"subject","order":"ASCENDING"},{"fieldPath":"approved","order":"ASCENDING"}]},
+  {"collectionGroup":"attempts","queryScope":"COLLECTION","fields":[{"fieldPath":"tenantId","order":"ASCENDING"},{"fieldPath":"examId","order":"ASCENDING"},{"fieldPath":"startedAt","order":"DESCENDING"}]},
+  {"collectionGroup":"exams","queryScope":"COLLECTION","fields":[{"fieldPath":"tenantId","order":"ASCENDING"},{"fieldPath":"published","order":"ASCENDING"},{"fieldPath":"opensAt","order":"ASCENDING"}]},
+  {"collectionGroup":"notifications","queryScope":"COLLECTION","fields":[{"fieldPath":"tenantId","order":"ASCENDING"},{"fieldPath":"createdAt","order":"DESCENDING"}]},
+  {"collectionGroup":"loans","queryScope":"COLLECTION","fields":[{"fieldPath":"tenantId","order":"ASCENDING"},{"fieldPath":"borrowerId","order":"ASCENDING"},{"fieldPath":"borrowedAt","order":"DESCENDING"}]},
+  {"collectionGroup":"files","queryScope":"COLLECTION","fields":[{"fieldPath":"tenantId","order":"ASCENDING"},{"fieldPath":"ownerUid","order":"ASCENDING"},{"fieldPath":"createdAt","order":"DESCENDING"}]},
+  {"collectionGroup":"auditLogs","queryScope":"COLLECTION","fields":[{"fieldPath":"tenantId","order":"ASCENDING"},{"fieldPath":"at","order":"DESCENDING"}]}
+ ],
+ "fieldOverrides": []
+}
