@@ -1,0 +1,5 @@
+# Backup and recovery
+**In-app (free):** Backups & data > Download backup (JSON with SHA-256 checksum, up to 5,000 records per collection). Store copies off-device.
+**Restore:** upload the file (verified against its checksum and school), review the dry run, request restore; a different administrator approves by supplying the same file. Only missing records are created; nothing is overwritten or deleted. Restorable in-app: classes, subjects, sessions, departments, timetable, events, fee structures, students, books, copies. Scores, payments, remarks and attendance are append-audited and need the server-side tool (Apps Script `BackupScheduler.gs`).
+**Automated:** `BackupScheduler.gs` runs on an Apps Script trigger (free, quota-limited). Managed Firestore exports need Google Cloud billing (not free).
+**Test restores** in a separate Firebase project first.
