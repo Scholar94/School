@@ -1,0 +1,6 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ScholarSuite: school management for your school</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="app/app.css"></head>
+<body><main class="auth-wrap"><div class="auth-card" style="max-width:560px"><h1>ScholarSuite Education ERP</h1><p class="lead" id="by"></p>
+<p>Student records, teacher portal, lesson notes, continuous assessment and results, CBT examinations, parent portal, attendance with QR ID cards, fees and receipts, library, timetable and analytics, all in one installable web app.</p>
+<ul><li>Works on phones, tablets and computers; installable as an app</li><li>Each school’s data is separate and access is role-based</li><li>Free trial. Pricing is agreed with your reseller</li></ul>
+<a class="btn primary" id="go" href="index.html">Register your school</a></div></main>
+<script>const p=new URLSearchParams(location.search),r=(p.get('ref')||'').replace(/[^A-Za-z0-9]/g,'').slice(0,12),n=(p.get('name')||'').slice(0,80);document.getElementById('by').textContent=n?'Offered by '+n:'';document.getElementById('go').href='index.html'+(r?'?ref='+r:'');</script></body></html>
