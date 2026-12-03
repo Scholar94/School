@@ -9,7 +9,7 @@ let env;
 before(async () => { env = await initializeTestEnvironment({ projectId: 'scholarsuite-rules', firestore: { rules: readFileSync('firestore.rules', 'utf8'), host: '127.0.0.1', port: 8080 } }); });
 after(() => env.cleanup());
 const seed = async () => env.withSecurityRulesDisabled(async ctx => { const d = ctx.firestore(); const m = (s, u, role, extra = {}) => setDoc(doc(d, `schools/${s}/members/${u}`), { tenantId: s, active: true, role, assignedClasses: [], ...extra });
-  await m('A', 'admA', 'schoolAdmin'); await m('A', 'tchA', 'subjectTeacher', { assignedClasses: ['c1'] }); await m('A', 'tch2', 'subjectTeacher', { assignedClasses: ['c9'] }); await m('A', 'prA', 'principal'); await m('A', 'stuA', 'student'); await m('A', 'bursA', 'bursar'); await m('B', 'admB', 'schoolAdmin');
+  await m('A', 'admA', 'schoolAdmin'); await m('A', 'tchA', 'subjectTeacher', { assignedClasses: ['c1'] }); await m('A', 'tch2', 'subjectTeacher', { assignedClasses: ['c9'] }); await m('A', 'prA', 'principal'); await m('A', 'stuA', 'student', { linkedStudentIds: ['s1'] }); await m('A', 'bursA', 'bursar'); await m('B', 'admB', 'schoolAdmin');
   await setDoc(doc(d, 'platformOwners/owner'), { ok: true });
   await setDoc(doc(d, 'schools/A'), { tenantId: 'A', status: 'active', ownerUid: 'admA', subscription: { package: 'standard', features: ['*'] } });
   await setDoc(doc(d, 'schools/A/students/s1'), { tenantId: 'A', classId: 'c1', authUid: 'stuA', parentUids: ['parA'] });
