@@ -1,4 +1,5 @@
 name: Verify ScholarSuite
+# CI runs against the committed source and Firestore emulator.
 
 on:
   push:
