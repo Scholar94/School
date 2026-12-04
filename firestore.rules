@@ -154,7 +154,11 @@ service cloud.firestore {
       match /modelAnswers/{id} { allow read: if staffTeach(schoolId) || leadership(schoolId) || inClass(resource.data.classId); allow create, update: if (staffTeach(schoolId) || admin(schoolId)) && inTenant(schoolId); }
       match /submissions/{id} {
         allow read: if leadership(schoolId) || (member(schoolId) && resource.data.studentUid == request.auth.uid) || (member(schoolId) && (staffTeach(schoolId) || admin(schoolId)) && resource.data.teacherUid == request.auth.uid);
-        allow create: if member(schoolId) && role(schoolId) == 'student' && inTenant(schoolId) && request.resource.data.studentUid == request.auth.uid && request.resource.data.score == null;
+        allow create: if member(schoolId) && role(schoolId) == 'student' && inTenant(schoolId)
+          && request.resource.data.studentUid == request.auth.uid && request.resource.data.score == null
+          && exists(/databases/$(database)/documents/schools/$(schoolId)/homework/$(request.resource.data.assignmentId))
+          && get(/databases/$(database)/documents/schools/$(schoolId)/homework/$(request.resource.data.assignmentId)).data.status == 'published'
+          && inClass(get(/databases/$(database)/documents/schools/$(schoolId)/homework/$(request.resource.data.assignmentId)).data.classId);
         allow update: if member(schoolId) && sameTenantUpdate(schoolId) && (
           ((staffTeach(schoolId) || admin(schoolId)) && resource.data.teacherUid == request.auth.uid
             && get(/databases/$(database)/documents/schools/$(schoolId)/homework/$(resource.data.assignmentId)).data.teacherUid == request.auth.uid
@@ -177,7 +181,7 @@ service cloud.firestore {
         // Student-visible paper: questions WITHOUT answers. The answer key lives in /examKeys (staff only).
         match /paper/{p} {
           allow read: if reviewer(schoolId) || assigned(schoolId, get(/databases/$(database)/documents/schools/$(schoolId)/exams/$(id)).data.classId) || (member(schoolId) && role(schoolId) == 'student' && get(/databases/$(database)/documents/schools/$(schoolId)/exams/$(id)).data.published == true && inClass(get(/databases/$(database)/documents/schools/$(schoolId)/exams/$(id)).data.classId));
-          allow create, update: if feat(schoolId, 'cbt') && inTenant(schoolId) && (reviewer(schoolId) || assigned(schoolId, get(/databases/$(database)/documents/schools/$(schoolId)/exams/$(id)).data.classId));
+          allow create, update: if feat(schoolId, 'cbt') && inTenant(schoolId) && (reviewer(schoolId) || assigned(schoolId, getAfter(/databases/$(database)/documents/schools/$(schoolId)/exams/$(id)).data.classId));
         }
       }
       match /attempts/{id} {
@@ -186,7 +190,7 @@ service cloud.firestore {
         // Students may only append answers/events and submit; marking fields are staff/server only.
         allow update: if member(schoolId) && sameTenantUpdate(schoolId) && resource.data.studentUid == request.auth.uid && !('submittedAt' in resource.data) && onlyChanges(['answers','events','submittedAt']);
       }
-      match /examKeys/{id} { allow read, create, update: if feat(schoolId, 'cbt') && (reviewer(schoolId) || assigned(schoolId, get(/databases/$(database)/documents/schools/$(schoolId)/exams/$(id)).data.classId)) && (request.method == 'get' || request.method == 'list' || inTenant(schoolId)); }
+      match /examKeys/{id} { allow read, create, update: if feat(schoolId, 'cbt') && (reviewer(schoolId) || assigned(schoolId, getAfter(/databases/$(database)/documents/schools/$(schoolId)/exams/$(id)).data.classId)) && (request.method == 'get' || request.method == 'list' || inTenant(schoolId)); }
       // Marks are written by staff into a separate document so students never see scores before publication.
       match /attemptResults/{id} {
         allow read: if reviewer(schoolId) || (resource.data.examId != null && assigned(schoolId, get(/databases/$(database)/documents/schools/$(schoolId)/exams/$(resource.data.examId)).data.classId)) || (member(schoolId) && role(schoolId) == 'student' && resource.data.studentUid == request.auth.uid && resource.data.published == true);
