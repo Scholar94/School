@@ -15,7 +15,8 @@ const seed = async () => env.withSecurityRulesDisabled(async ctx => { const d = 
   await setDoc(doc(d, 'schools/A/students/s1'), { tenantId: 'A', classId: 'c1', authUid: 'stuA', parentUids: ['parA'] });
   await setDoc(doc(d, 'schools/A/scores/sc1'), { tenantId: 'A', classId: 'c1', studentId: 's1', locked: true, history: [], studentUid: 'stuA', authUid: 'stuA' });
   await setDoc(doc(d, 'schools/A/scores/sc2'), { tenantId: 'A', classId: 'c1', locked: false, history: [] });
-  await setDoc(doc(d, 'schools/A/exams/e1'), { tenantId: 'A', classId: 'c1', published: true, opensAt: 0, closesAt: 9999999999999, durationMs: 3600000 });\n  await setDoc(doc(d, 'schools/A/homework/h1'), { tenantId: 'A', classId: 'c1', teacherUid: 'tchA', status: 'published' }); });
+  await setDoc(doc(d, 'schools/A/exams/e1'), { tenantId: 'A', classId: 'c1', published: true, opensAt: 0, closesAt: 9999999999999, durationMs: 3600000 });
+  await setDoc(doc(d, 'schools/A/homework/h1'), { tenantId: 'A', classId: 'c1', teacherUid: 'tchA', status: 'published' }); });
 beforeEach(async () => { await env.clearFirestore(); await seed(); });
 const as = u => env.authenticatedContext(u).firestore();
 
@@ -129,7 +130,7 @@ test('submission creation and access require active student membership', async (
     tenantId: 'A', assignmentId: 'h1', studentUid: 'outsider', studentId: 's1', score: null
   }));
   await assertSucceeds(setDoc(doc(as('stuA'), 'schools/A/submissions/s2'), {
-    tenantId: 'A', assignmentId: 'h1', studentUid: 'stuA', studentId: 's1', score: null
+    tenantId: 'A', assignmentId: 'h1', studentUid: 'stuA', studentId: 's1', teacherUid: 'tchA', score: null
   }));
 });
 
