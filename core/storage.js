@@ -1,5 +1,11 @@
 export const ALLOWED = { pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png' };
-export function driveUploadPeriod(meta = {}, school = {}) {\n  return {\n    session: String(meta.session || school.currentSession || ''),\n    term: String(meta.term || ('Term ' + (school.currentTerm || 1)))\n  };\n}\nexport async function sha256(bytes) { return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join(''); }
+export function driveUploadPeriod(meta = {}, school = {}) {
+  return {
+    session: String(meta.session || school.currentSession || ''),
+    term: String(meta.term || ('Term ' + (school.currentTerm || 1)))
+  };
+}
+export async function sha256(bytes) { return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join(''); }
 export function validateUpload(file, { maxBytes, usedBytes, quotaBytes }) {
   const ext = (file.name.split('.').pop() || '').toLowerCase();
   if (!ALLOWED[ext]) throw new Error('This file type is not allowed');
