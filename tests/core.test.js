@@ -135,13 +135,13 @@ test('cbt: schedule window, single attempt rule, event log and flags', () => {
   assert.equal(integrityFlags(a).suspicious, true);
 });
 test('csv: parse quotes, preview catches bad/duplicate rows, export blocks formula injection', () => {
-  assert.deepEqual(parseCSV('a,b\\r\\n"x,1","he said ""hi"""\\n'), [['a', 'b'], ['x,1', 'he said "hi"']]);
+  assert.deepEqual(parseCSV('a,b\r\n"x,1","he said ""hi"""\n'), [['a', 'b'], ['x,1', 'he said "hi"']]);
   assert.throws(() => parseCSV('a,"b'));
-  const txt = 'id,name,email\\nS1,Ann,ann@x.com\\nS1,Bob,bob@x.com\\nS2,,c@x.com\\nS3,Cy,bad\\nS9,Di,d@x.com\\n';
+  const txt = 'id,name,email\nS1,Ann,ann@x.com\nS1,Bob,bob@x.com\nS2,,c@x.com\nS3,Cy,bad\nS9,Di,d@x.com\n';
   const p = previewImport(txt, { required: ['id', 'name'], unique: 'id', existing: new Set(['S9']), rules: { email: v => /@/.test(v) } });
   assert.equal(p.valid.length, 1);
   assert.deepEqual(p.errors.map(e => e.line), [3, 4, 5, 6]);
-  assert.match(previewImport('id\\n1', { required: ['id', 'name'], unique: 'id' }).fatal, /Missing columns: name/);
+  assert.match(previewImport('id\n1', { required: ['id', 'name'], unique: 'id' }).fatal, /Missing columns: name/);
   assert.equal(toCSV([['=cmd()', 'ok']]), "'=cmd(),ok");
 });
 function mockFetch(routes, calls = []) { return async (url, opt) => { const m = url.match(/accounts:(\w+)/)[1]; calls.push({ m, body: JSON.parse(opt.body) }); const r = routes[m](JSON.parse(opt.body)); return { ok: !r.error, json: async () => r }; }; }
