@@ -13,15 +13,25 @@ fake = subprocess.Popen(['node', 'tests/fake-firebase.mjs']); time.sleep(1.2)
 CFG = "window.SS_CONFIG={apiKey:'k',projectId:'p',identityBase:'%s/identitytoolkit.googleapis.com/v1',secureTokenBase:'%s/securetoken.googleapis.com/v1',firestoreBase:'%s/v1/projects/p/databases/(default)/documents',driveUploadUrl:'%s/drive'};" % (FAKE, FAKE, FAKE, FAKE)
 results = []; fails = []
 def diag():
+    # Keep every diagnostic independent: auth pages do not contain #view, and a
+    # missing locator must never hide the JavaScript/HTTP errors we need.
     out = []
     try:
-        for c in b.contexts:
-            for p in c.pages:
-                if 'index.html' in p.url:
-                    try: out.append('[%s toast=%r err=%r view=%r js=%r]' % (p.url.split('#')[-1], p.locator('.toast').inner_text(timeout=300)[:80], p.locator('.err').all_inner_texts()[:2], p.locator('#view').inner_text(timeout=300)[:110].replace('\\n', ' '), getattr(p, '_errs', [])[-8:]))
-                    except Exception: pass
-    except Exception: pass
-    return ' '.join(out)[:700]
+        pages = [p for c in b.contexts for p in c.pages]
+    except Exception as e:
+        return 'browser-context-error=' + repr(e)
+    for p in pages:
+        if 'index.html' not in p.url:
+            continue
+        details = {'url': p.url, 'js_http_errors': getattr(p, '_errs', [])[-12:]}
+        for key, selector in [('toast', '.toast'), ('errors', '.err'), ('root', '#root'), ('view', '#view')]:
+            try:
+                loc = p.locator(selector)
+                details[key] = loc.all_inner_texts()[:3]
+            except Exception as e:
+                details[key] = 'diagnostic-read-error: ' + repr(e)
+        out.append(json.dumps(details, ensure_ascii=False))
+    return ' '.join(out)[:5000]
 def check(name, fn):
     try: fn(); results.append(('PASS', name)); print('PASS', name, flush=True)
     except Exception as e: results.append(('FAIL', name)); fails.append((name, str(e)[:300])); print('FAIL', name, '->', str(e)[:160].replace('\n', ' '), 'DIAG', diag(), flush=True)
