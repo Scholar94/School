@@ -13,6 +13,15 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div id="printArea" aria-hidden="true"></div>
 <script src="firebase-config.js"></script>
-<script type="module" src="app/main.js"></script>
-<script type="module" src="pwa.js"></script>
+<script type="module">
+if (navigator.onLine !== false && typeof caches !== 'undefined') {
+  try {
+    const ks = await caches.keys();
+    const stale = ks.filter(k => /^ss-(shell|runtime)-v(?:[0-9]|10)$/.test(k));
+    if (stale.length) await Promise.all(stale.map(k => caches.delete(k)));
+  } catch {}
+}
+await import('./app/main.js');
+import('./pwa.js');
+</script>
 </body></html>

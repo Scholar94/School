@@ -3,7 +3,7 @@ import { q, base, sid, audit, classList, subjList } from './views.js';
 import { allowed } from './main.js';
 import { PACKAGES } from '../core/subscription.js';
 import { sha256, validateUpload, folderPath, resolveDriveFolderSegments, withFallback } from '../core/storage.js';
-import { get as idbGet, set as idbSet } from './idb.js';
+import { idbStore } from './idb.js';
 
 export const driveGatewayUrl = () => window.SS_CONFIG?.driveUploadUrl && !/^YOUR_/.test(window.SS_CONFIG.driveUploadUrl) ? window.SS_CONFIG.driveUploadUrl : null;
 export const formatBytes = b => b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(1) + ' KB' : (b / 1048576).toFixed(2) + ' MB';
@@ -50,19 +50,19 @@ export function clearBlobCache(fileDocId) {
 }
 
 async function saveLocalFallback(id, buf, mimeType, name) {
-  const all = (await idbGet(LOCAL_STORE_KEY)) || {};
+  const all = (await idbStore.get(LOCAL_STORE_KEY)) || {};
   all[id] = { mimeType, name, base64: toB64(buf) };
-  await idbSet(LOCAL_STORE_KEY, all);
+  await idbStore.set(LOCAL_STORE_KEY, all);
 }
 
 async function readLocalFallback(id) {
-  const all = (await idbGet(LOCAL_STORE_KEY)) || {};
+  const all = (await idbStore.get(LOCAL_STORE_KEY)) || {};
   return all[id] || null;
 }
 
 async function removeLocalFallback(id) {
-  const all = (await idbGet(LOCAL_STORE_KEY)) || {};
-  if (id in all) { delete all[id]; await idbSet(LOCAL_STORE_KEY, all); }
+  const all = (await idbStore.get(LOCAL_STORE_KEY)) || {};
+  if (id in all) { delete all[id]; await idbStore.set(LOCAL_STORE_KEY, all); }
 }
 
 export function schoolQuotaBytes() {

@@ -310,7 +310,7 @@ def upload_bad():
 check('T3 invalid type and oversize files rejected before upload', upload_bad)
 def download_file():
     with tch.expect_download() as d: tch.locator('[data-act=file-open]').first.click()
-    assert d.value.suggested_filename == 'x.pdf'
+    assert d.value.suggested_filename == 'notes.pdf'
 check('T4 download through gateway', download_file)
 def storage():
     expect(tch.locator('#k-storage')).not_to_have_text('0.00 MB')

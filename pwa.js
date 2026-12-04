@@ -5,9 +5,9 @@ const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.MSStream;
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; if (!standalone) bar('Install ScholarSuite on this device for faster access and offline drafts.', 'Install', async () => { deferred.prompt(); await deferred.userChoice; deferred = null; }); });
 if (ios && !standalone && !localStorage.getItem('ss-ios-hint')) { try { localStorage.setItem('ss-ios-hint', '1'); } catch {} bar('To install: tap Share, then “Add to Home Screen”.', 'Got it', () => {}); }
-if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  navigator.serviceWorker.register('./sw.js').then(reg => {
-    reg.addEventListener('updatefound', () => { const w = reg.installing; w?.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) bar('A new version is ready.', 'Update now', () => w.postMessage('SKIP_WAITING')); }); });
+if ('serviceWorker' in navigator && navigator.serviceWorker && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
+    reg?.addEventListener('updatefound', () => { const w = reg.installing; w?.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) bar('A new version is ready.', 'Update now', () => w.postMessage('SKIP_WAITING')); }); });
   }).catch(err => console.warn('Service worker registration failed', err));
   let reloaded = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });
 }
