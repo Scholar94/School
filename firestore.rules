@@ -102,12 +102,14 @@ service cloud.firestore {
       }
       match /teachers/{id} {
         allow read: if leadership(schoolId) || (staffTeach(schoolId) && resource.data.authUid == request.auth.uid);
-        allow create, update: if admin(schoolId) && inTenant(schoolId);
+        allow create: if admin(schoolId) && inTenant(schoolId);
+        allow update: if admin(schoolId) && sameTenantUpdate(schoolId);
         allow delete: if false;
       }
       match /parents/{id} {
         allow read: if leadership(schoolId) || (signedIn() && resource.data.authUid == request.auth.uid);
-        allow create, update: if admin(schoolId) && inTenant(schoolId);
+        allow create: if admin(schoolId) && inTenant(schoolId);
+        allow update: if admin(schoolId) && sameTenantUpdate(schoolId);
       }
       match /invites/{code} {
         allow get: if signedIn();
