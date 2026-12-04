@@ -186,9 +186,20 @@ service cloud.firestore {
       }
       match /attempts/{id} {
         allow read: if reviewer(schoolId) || (resource.data.examId != null && assigned(schoolId, get(/databases/$(database)/documents/schools/$(schoolId)/exams/$(resource.data.examId)).data.classId)) || (member(schoolId) && role(schoolId) == 'student' && resource.data.studentUid == request.auth.uid);
-        allow create: if member(schoolId) && role(schoolId) == 'student' && inTenant(schoolId) && request.resource.data.studentUid == request.auth.uid && !('autoScore' in request.resource.data) && get(/databases/$(database)/documents/schools/$(schoolId)/exams/$(request.resource.data.examId)).data.published == true && inClass(get(/databases/$(database)/documents/schools/$(schoolId)/exams/$(request.resource.data.examId)).data.classId);
+        allow create: if member(schoolId) && role(schoolId) == 'student' && inTenant(schoolId)
+          && request.resource.data.studentUid == request.auth.uid && !('autoScore' in request.resource.data)
+          && request.resource.data.startedAt == request.time
+          && get(/databases/$(database)/documents/schools/$(schoolId)/exams/$(request.resource.data.examId)).data.published == true
+          && request.time.toMillis() >= get(/databases/$(database)/documents/schools/$(schoolId)/exams/$(request.resource.data.examId)).data.opensAt
+          && request.time.toMillis() <= get(/databases/$(database)/documents/schools/$(schoolId)/exams/$(request.resource.data.examId)).data.closesAt
+          && inClass(get(/databases/$(database)/documents/schools/$(schoolId)/exams/$(request.resource.data.examId)).data.classId);
         // Students may only append answers/events and submit; marking fields are staff/server only.
-        allow update: if member(schoolId) && sameTenantUpdate(schoolId) && resource.data.studentUid == request.auth.uid && !('submittedAt' in resource.data) && onlyChanges(['answers','events','submittedAt']);
+        allow update: if member(schoolId) && role(schoolId) == 'student' && sameTenantUpdate(schoolId)
+          && resource.data.studentUid == request.auth.uid && !('submittedAt' in resource.data)
+          && request.time.toMillis() <= get(/databases/$(database)/documents/schools/$(schoolId)/exams/$(resource.data.examId)).data.closesAt + 120000
+          && request.time.toMillis() <= resource.data.startedAt.toMillis() + get(/databases/$(database)/documents/schools/$(schoolId)/exams/$(resource.data.examId)).data.durationMs + 120000
+          && (!('submittedAt' in request.resource.data) || request.resource.data.submittedAt == request.time)
+          && onlyChanges(['answers','events','submittedAt']);
       }
       match /examKeys/{id} { allow read, create, update: if feat(schoolId, 'cbt') && (reviewer(schoolId) || assigned(schoolId, getAfter(/databases/$(database)/documents/schools/$(schoolId)/exams/$(id)).data.classId)) && (request.method == 'get' || request.method == 'list' || inTenant(schoolId)); }
       // Marks are written by staff into a separate document so students never see scores before publication.
