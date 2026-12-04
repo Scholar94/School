@@ -246,11 +246,10 @@ service cloud.firestore {
         allow read: if admin(schoolId);
         allow create: if admin(schoolId) && inTenant(schoolId) && request.resource.data.status == 'pending-approval' && request.resource.data.requestedBy == request.auth.uid;
         allow update: if admin(schoolId) && sameTenantUpdate(schoolId)
-          && resource.data.status == 'pending-approval'
           && request.auth.uid != resource.data.requestedBy
-          && request.resource.data.status == 'approved'
-          && request.resource.data.approvedBy == request.auth.uid
-          && onlyChanges(['status','approvedBy']);
+          && onlyChanges(['status','approvedBy'])
+          && ((resource.data.status == 'pending-approval' && request.resource.data.status == 'approved' && request.resource.data.approvedBy == request.auth.uid)
+            || (resource.data.status == 'approved' && request.resource.data.status == 'applied' && resource.data.approvedBy == request.auth.uid && request.resource.data.approvedBy == request.auth.uid));
       }
     }
   }
