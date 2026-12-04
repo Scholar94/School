@@ -76,9 +76,9 @@ test('locked results: unauthorised edit blocked; authorised reopen is logged', (
 import { PACKAGES, subscriptionState, hasFeature, canAdd, renew } from '../core/subscription.js';
 import { shuffle, buildPaper, markQuestion, markAttempt, attemptStatus, startAttempt, logEvent, integrityFlags } from '../core/cbt.js';
 import { parseCSV, toCSV, previewImport } from '../core/csv.js';
-import { createAuth, passwordProblems } from '../core/auth.js';
+import { createAuth, passwordProblems } from '../core/auth.js';\nimport { validateUpload, driveUploadPeriod } from '../core/storage.js';
 
-const D = 86400000, T0 = 1_000_000_000_000;
+const D = 86400000, T0 = 1_000_000_000_000;\ntest('storage: PowerPoint MIME type and selected Drive academic period', () => {\n  assert.equal(validateUpload({ name: 'slides.ppt', type: 'application/vnd.ms-powerpoint', size: 10 }, { maxBytes: 100, usedBytes: 0, quotaBytes: 100 }), 'ppt');\n  assert.deepEqual(driveUploadPeriod({ session: '2026/2027', term: 'Second Term' }, { currentSession: '2025/2026', currentTerm: 1 }), { session: '2026/2027', term: 'Second Term' });\n  assert.deepEqual(driveUploadPeriod({}, { currentSession: '2025/2026', currentTerm: 3 }), { session: '2025/2026', term: 'Term 3' });\n});
 test('subscription: trial, active, grace, expired, suspended', () => {
   const s = { package: 'standard', status: 'active', expiresAt: T0, graceDays: 7 };
   assert.equal(subscriptionState(s, T0 - 1), 'active');
