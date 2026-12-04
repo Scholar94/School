@@ -100,10 +100,11 @@ export async function uploadFileToDrive(file, meta = {}, { onProgress, dedupe = 
   const [classes, subjects] = await Promise.all([classList().catch(() => []), subjList().catch(() => [])]);
   const clsName = meta.className || classes.find(c => c.id === meta.classId)?.name || '';
   const subName = meta.subject || subjects.find(s => s.id === meta.subjectId)?.name || '';
-  const { session, term } = driveUploadPeriod(meta, S.school || {});\n  const folderSegs = resolveDriveFolderSegments({
+  const { session, term } = driveUploadPeriod(meta, S.school || {});
+  const folderSegs = resolveDriveFolderSegments({
     schoolId: sid(),
-    session: meta.session || S.school?.currentSession,
-    term: meta.term || ('Term ' + (S.school?.currentTerm || 1)),
+    session,
+    term,
     className: clsName,
     subject: subName,
     studentId: meta.studentId || '',
@@ -123,8 +124,8 @@ export async function uploadFileToDrive(file, meta = {}, { onProgress, dedupe = 
           mimeType: file.type,
           base64: toB64(buf),
           sha256: hash,
-          session: S.school?.currentSession || '',
-          term: 'Term ' + (S.school?.currentTerm || 1),
+          session,
+          term,
           className: clsName,
           subject: subName,
           studentId: meta.studentId || '',
