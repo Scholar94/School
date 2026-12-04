@@ -2,7 +2,7 @@ import { S, esc, docId, toast } from './state.js';
 import { q, base, sid, audit, classList, subjList } from './views.js';
 import { allowed } from './main.js';
 import { PACKAGES } from '../core/subscription.js';
-import { sha256, validateUpload, folderPath, resolveDriveFolderSegments, withFallback } from '../core/storage.js';
+import { sha256, validateUpload, folderPath, resolveDriveFolderSegments, driveUploadPeriod, withFallback } from '../core/storage.js';
 import { get as idbGet, set as idbSet } from './idb.js';
 
 export const driveGatewayUrl = () => window.SS_CONFIG?.driveUploadUrl && !/^YOUR_/.test(window.SS_CONFIG.driveUploadUrl) ? window.SS_CONFIG.driveUploadUrl : null;
@@ -100,7 +100,7 @@ export async function uploadFileToDrive(file, meta = {}, { onProgress, dedupe = 
   const [classes, subjects] = await Promise.all([classList().catch(() => []), subjList().catch(() => [])]);
   const clsName = meta.className || classes.find(c => c.id === meta.classId)?.name || '';
   const subName = meta.subject || subjects.find(s => s.id === meta.subjectId)?.name || '';
-  const folderSegs = resolveDriveFolderSegments({
+  const { session, term } = driveUploadPeriod(meta, S.school || {});\n  const folderSegs = resolveDriveFolderSegments({
     schoolId: sid(),
     session: meta.session || S.school?.currentSession,
     term: meta.term || ('Term ' + (S.school?.currentTerm || 1)),
