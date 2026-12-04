@@ -243,9 +243,9 @@ service cloud.firestore {
       match /expenses/{id} { allow read: if finance(schoolId); allow create: if finance(schoolId) && inTenant(schoolId); allow update, delete: if false; }
 
       match /books/{id} { allow read: if member(schoolId) && feat(schoolId, 'library'); allow create: if librarian(schoolId) && feat(schoolId, 'library') && inTenant(schoolId); allow update: if librarian(schoolId) && feat(schoolId, 'library') && sameTenantUpdate(schoolId); }
-      match /copies/{id} { allow read: if librarian(schoolId) && feat(schoolId, 'library'); allow create: if librarian(schoolId) && feat(schoolId, 'library') && inTenant(schoolId); allow update: if librarian(schoolId) && feat(schoolId, 'library') && sameTenantUpdate(schoolId); }
+      match /copies/{id} { allow read: if (librarian(schoolId) || leadership(schoolId)) && feat(schoolId, 'library'); allow create: if librarian(schoolId) && feat(schoolId, 'library') && inTenant(schoolId); allow update: if librarian(schoolId) && feat(schoolId, 'library') && sameTenantUpdate(schoolId); }
       match /visitors/{id} { allow read: if admin(schoolId) || (member(schoolId) && role(schoolId) == 'receptionist'); allow create: if (admin(schoolId) || (member(schoolId) && role(schoolId) == 'receptionist')) && inTenant(schoolId); allow update, delete: if false; }
-      match /loans/{id} { allow read: if librarian(schoolId) || (member(schoolId) && resource.data.borrowerUid == request.auth.uid); allow create: if librarian(schoolId) && inTenant(schoolId); allow update: if librarian(schoolId) && sameTenantUpdate(schoolId); }
+      match /loans/{id} { allow read: if librarian(schoolId) || leadership(schoolId) || (member(schoolId) && resource.data.borrowerUid == request.auth.uid); allow create: if librarian(schoolId) && inTenant(schoolId); allow update: if librarian(schoolId) && sameTenantUpdate(schoolId); }
 
       match /notifications/{id} {
         allow read: if member(schoolId) && (admin(schoolId) || request.auth.uid in resource.data.audienceUsers || role(schoolId) in resource.data.audienceRoles);
