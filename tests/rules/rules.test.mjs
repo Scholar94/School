@@ -2,7 +2,7 @@
 // NOT RUN in the authoring environment (no network / emulator). Treat as unverified until you run it.
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'node:fs';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
 import test, { before, after, beforeEach } from 'node:test';
 
 let env;
@@ -15,7 +15,7 @@ const seed = async () => env.withSecurityRulesDisabled(async ctx => { const d = 
   await setDoc(doc(d, 'schools/A/students/s1'), { tenantId: 'A', classId: 'c1', authUid: 'stuA', parentUids: ['parA'] });
   await setDoc(doc(d, 'schools/A/scores/sc1'), { tenantId: 'A', classId: 'c1', studentId: 's1', locked: true, history: [], studentUid: 'stuA', authUid: 'stuA' });
   await setDoc(doc(d, 'schools/A/scores/sc2'), { tenantId: 'A', classId: 'c1', locked: false, history: [] });
-  await setDoc(doc(d, 'schools/A/exams/e1'), { tenantId: 'A', classId: 'c1', published: true });\n  await setDoc(doc(d, 'schools/A/homework/h1'), { tenantId: 'A', classId: 'c1', teacherUid: 'tchA', status: 'published' }); });
+  await setDoc(doc(d, 'schools/A/exams/e1'), { tenantId: 'A', classId: 'c1', published: true, opensAt: 0, closesAt: 9999999999999, durationMs: 3600000 });\n  await setDoc(doc(d, 'schools/A/homework/h1'), { tenantId: 'A', classId: 'c1', teacherUid: 'tchA', status: 'published' }); });
 beforeEach(async () => { await env.clearFirestore(); await seed(); });
 const as = u => env.authenticatedContext(u).firestore();
 
@@ -51,7 +51,7 @@ test('student reads own locked score only; cannot read CBT question bank', async
 });
 test('student attempt cannot set its own marks', async () => {
   await assertFails(setDoc(doc(as('stuA'), 'schools/A/attempts/a1'), { tenantId: 'A', studentUid: 'stuA', autoScore: 100 }));
-  await assertSucceeds(setDoc(doc(as('stuA'), 'schools/A/attempts/a2'), { tenantId: 'A', examId: 'e1', studentUid: 'stuA', answers: {} }));
+  await assertSucceeds(setDoc(doc(as('stuA'), 'schools/A/attempts/a2'), { tenantId: 'A', examId: 'e1', studentUid: 'stuA', startedAt: serverTimestamp(), answers: {} }));
   await assertFails(updateDoc(doc(as('stuA'), 'schools/A/attempts/a2'), { finalScore: 100 }));
   await assertSucceeds(updateDoc(doc(as('stuA'), 'schools/A/attempts/a2'), { answers: { q1: 'A' } }));
 });
