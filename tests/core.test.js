@@ -76,9 +76,15 @@ test('locked results: unauthorised edit blocked; authorised reopen is logged', (
 import { PACKAGES, subscriptionState, hasFeature, canAdd, renew } from '../core/subscription.js';
 import { shuffle, buildPaper, markQuestion, markAttempt, attemptStatus, startAttempt, logEvent, integrityFlags } from '../core/cbt.js';
 import { parseCSV, toCSV, previewImport } from '../core/csv.js';
-import { createAuth, passwordProblems } from '../core/auth.js';\nimport { validateUpload, driveUploadPeriod } from '../core/storage.js';
+import { createAuth, passwordProblems } from '../core/auth.js';
+import { validateUpload, driveUploadPeriod } from '../core/storage.js';
 
-const D = 86400000, T0 = 1_000_000_000_000;\ntest('storage: PowerPoint MIME type and selected Drive academic period', () => {\n  assert.equal(validateUpload({ name: 'slides.ppt', type: 'application/vnd.ms-powerpoint', size: 10 }, { maxBytes: 100, usedBytes: 0, quotaBytes: 100 }), 'ppt');\n  assert.deepEqual(driveUploadPeriod({ session: '2026/2027', term: 'Second Term' }, { currentSession: '2025/2026', currentTerm: 1 }), { session: '2026/2027', term: 'Second Term' });\n  assert.deepEqual(driveUploadPeriod({}, { currentSession: '2025/2026', currentTerm: 3 }), { session: '2025/2026', term: 'Term 3' });\n});
+const D = 86400000, T0 = 1_000_000_000_000;
+test('storage: PowerPoint MIME type and selected Drive academic period', () => {
+  assert.equal(validateUpload({ name: 'slides.ppt', type: 'application/vnd.ms-powerpoint', size: 10 }, { maxBytes: 100, usedBytes: 0, quotaBytes: 100 }), 'ppt');
+  assert.deepEqual(driveUploadPeriod({ session: '2026/2027', term: 'Second Term' }, { currentSession: '2025/2026', currentTerm: 1 }), { session: '2026/2027', term: 'Second Term' });
+  assert.deepEqual(driveUploadPeriod({}, { currentSession: '2025/2026', currentTerm: 3 }), { session: '2025/2026', term: 'Term 3' });
+});
 test('subscription: trial, active, grace, expired, suspended', () => {
   const s = { package: 'standard', status: 'active', expiresAt: T0, graceDays: 7 };
   assert.equal(subscriptionState(s, T0 - 1), 'active');
@@ -129,13 +135,22 @@ test('cbt: schedule window, single attempt rule, event log and flags', () => {
   assert.equal(integrityFlags(a).suspicious, true);
 });
 test('csv: parse quotes, preview catches bad/duplicate rows, export blocks formula injection', () => {
-  assert.deepEqual(parseCSV('a,b\r\n"x,1","he said ""hi"""\n'), [['a', 'b'], ['x,1', 'he said "hi"']]);
+  assert.deepEqual(parseCSV('a,b\r
+"x,1","he said ""hi"""
+'), [['a', 'b'], ['x,1', 'he said "hi"']]);
   assert.throws(() => parseCSV('a,"b'));
-  const txt = 'id,name,email\nS1,Ann,ann@x.com\nS1,Bob,bob@x.com\nS2,,c@x.com\nS3,Cy,bad\nS9,Di,d@x.com\n';
+  const txt = 'id,name,email
+S1,Ann,ann@x.com
+S1,Bob,bob@x.com
+S2,,c@x.com
+S3,Cy,bad
+S9,Di,d@x.com
+';
   const p = previewImport(txt, { required: ['id', 'name'], unique: 'id', existing: new Set(['S9']), rules: { email: v => /@/.test(v) } });
   assert.equal(p.valid.length, 1);
   assert.deepEqual(p.errors.map(e => e.line), [3, 4, 5, 6]);
-  assert.match(previewImport('id\n1', { required: ['id', 'name'], unique: 'id' }).fatal, /Missing columns: name/);
+  assert.match(previewImport('id
+1', { required: ['id', 'name'], unique: 'id' }).fatal, /Missing columns: name/);
   assert.equal(toCSV([['=cmd()', 'ok']]), "'=cmd(),ok");
 });
 function mockFetch(routes, calls = []) { return async (url, opt) => { const m = url.match(/accounts:(\w+)/)[1]; calls.push({ m, body: JSON.parse(opt.body) }); const r = routes[m](JSON.parse(opt.body)); return { ok: !r.error, json: async () => r }; }; }
