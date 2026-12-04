@@ -18,7 +18,7 @@ def diag():
         for c in b.contexts:
             for p in c.pages:
                 if 'index.html' in p.url:
-                    try: out.append('[%s toast=%r err=%r view=%r]' % (p.url.split('#')[-1], p.locator('.toast').inner_text(timeout=300)[:80], p.locator('.err').all_inner_texts()[:2], p.locator('#view').inner_text(timeout=300)[:110].replace('\n', ' ')))
+                    try: out.append('[%s toast=%r err=%r view=%r js=%r]' % (p.url.split('#')[-1], p.locator('.toast').inner_text(timeout=300)[:80], p.locator('.err').all_inner_texts()[:2], p.locator('#view').inner_text(timeout=300)[:110].replace('\\n', ' '), getattr(p, '_errs', [])[-8:]))
                     except Exception: pass
     except Exception: pass
     return ' '.join(out)[:700]
