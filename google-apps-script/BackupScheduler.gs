@@ -14,6 +14,62 @@ function ssSha256_(text){return Utilities.computeDigest(Utilities.DigestAlgorith
 function pruneOldScholarSuiteBackups(){const p=PropertiesService.getScriptProperties();const days=Number(p.getProperty('BACKUP_RETENTION_DAYS')||0);if(!Number.isInteger(days)||days<0)throw new Error('BACKUP_RETENTION_DAYS must be a non-negative integer.');if(days===0)return {deleted:0,disabled:true};const folder=DriveApp.getFolderById(p.getProperty('BACKUP_FOLDER_ID'));const cutoff=Date.now()-days*86400000;const files=folder.getFiles();let deleted=0;while(files.hasNext()){const f=files.next();if(f.getName().startsWith('ScholarSuite-')&&f.getName().endsWith('.json')&&f.getLastUpdated().getTime()<cutoff){f.setTrashed(true);deleted++;}}return {deleted,retentionDays:days};}
 function installDailyBackupTrigger(){ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()==='runDailyTenantBackups').forEach(t=>ScriptApp.deleteTrigger(t));ScriptApp.newTrigger('runDailyTenantBackups').timeBased().everyDays(1).atHour(2).create();return 'Daily backup trigger installed (approximately 02:00 in script timezone).';}
 /** Manual recovery: pass exact Drive file ID and repeat tenant ID. This MERGES records; it never deletes live data. */
-function restoreTenantBackupFromDrive(fileId,confirmTenantId){const cfg=ssProps_();if(!fileId||!confirmTenantId||!cfg.tenants.includes(confirmTenantId))throw new Error('Restore requires an allow-listed tenant ID and exact Drive file ID.');const file=DriveApp.getFileById(fileId);const backup=JSON.parse(file.getBlob().getDataAsString());if(backup.product!=='ScholarSuite Education ERP'||backup.tenantId!==confirmTenantId||![1,2].includes(backup.schemaVersion))throw new Error('Backup product, schema or tenant validation failed.');const project=cfg.project;const expected=backup.integrity?.recordCount;if(expected!=null){const actual=Object.values(backup.data||{}).reduce((n,a)=>n+(Array.isArray(a)?a.length:0),0);if(actual!==Number(expected))throw new Error('Backup integrity record count mismatch; restore cancelled.');}if(backup.integrity?.sha256){const copy=JSON.parse(JSON.stringify(backup));const digest=copy.integrity.sha256;delete copy.integrity.sha256;if(ssSha256_(JSON.stringify(copy))!==digest)throw new Error('Backup SHA-256 verification failed; restore cancelled.');}let writes=0;Object.entries(backup.data||{}).forEach(([collection,rows])=>{if(!SS_COLLECTIONS.includes(collection)||!Array.isArray(rows))return;rows.forEach(row=>{if(!row||!row.id)return;const id=String(row.id).replace(/[^A-Za-z0-9_-]/g,'_').slice(0,120);const fields=ssEncodeFields_({...row,tenantId:confirmTenantId,restoredAt:new Date().toISOString()});const url=`https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents/schools/${encodeURIComponent(confirmTenantId)}/${collection}/${encodeURIComponent(id)}`;const r=UrlFetchApp.fetch(url,{method:'patch',contentType:'application/json',headers:{Authorization:'Bearer '+ssToken_()},payload:JSON.stringify({fields}),muteHttpExceptions:true});if(r.getResponseCode()<200||r.getResponseCode()>=300)throw new Error(`Restore failed at ${collection}/${id}: ${r.getResponseCode()} ${r.getContentText()}`);writes++;});});return {tenantId:confirmTenantId,writes,mode:'merge',status:'completed'};}
+/**
+ * Privileged recovery: merge missing documents only. Existing live records are never overwritten.
+ * Keep this Apps Script project restricted to the trusted backup operators.
+ * Pass the exact Drive file ID and repeat the allow-listed tenant ID.
+ */
+function restoreTenantBackupFromDrive(fileId,confirmTenantId){
+  const cfg=ssProps_();
+  if(!fileId||!confirmTenantId||!cfg.tenants.includes(confirmTenantId))throw new Error('Restore requires an allow-listed tenant ID and exact Drive file ID.');
+  const file=DriveApp.getFileById(fileId),backup=JSON.parse(file.getBlob().getDataAsString());
+  if(backup.product!=='ScholarSuite Education ERP'||backup.tenantId!==confirmTenantId||![1,2].includes(backup.schemaVersion))throw new Error('Backup product, schema or tenant validation failed.');
+  const expected=backup.integrity&&backup.integrity.recordCount;
+  if(expected!=null){
+    const actual=Object.values(backup.data||{}).reduce((n,a)=>n+(Array.isArray(a)?a.length:0),0);
+    if(actual!==Number(expected))throw new Error('Backup integrity record count mismatch; restore cancelled.');
+  }
+  if(backup.integrity&&backup.integrity.sha256){
+    const copy=JSON.parse(JSON.stringify(backup)),digest=copy.integrity.sha256;
+    delete copy.integrity.sha256;
+    if(ssSha256_(JSON.stringify(copy))!==digest)throw new Error('Backup SHA-256 verification failed; restore cancelled.');
+  }
+  const allowed={};SS_COLLECTIONS.forEach(c=>allowed[c]=true);
+  Object.keys(backup.data||{}).forEach(c=>{if(!allowed[c])throw new Error('Backup contains an unsupported collection: '+c);});
+  const root='https://firestore.googleapis.com/v1/projects/'+encodeURIComponent(cfg.project)+'/databases/(default)/documents';
+  const headers={Authorization:'Bearer '+ssToken_()};
+  let writes=[],created=0,skipped=0;
+  const seen={};
+  function flush_(){
+    if(!writes.length)return;
+    const batch=writes;writes=[];
+    const response=UrlFetchApp.fetch(root+':commit',{method:'post',contentType:'application/json',headers:headers,payload:JSON.stringify({writes:batch}),muteHttpExceptions:true});
+    if(response.getResponseCode()!==200)throw new Error('Safe restore commit failed: '+response.getResponseCode()+' '+response.getContentText());
+    created+=batch.length;
+  }
+  SS_COLLECTIONS.forEach(collection=>{
+    const rows=(backup.data||{})[collection]||[];
+    if(!Array.isArray(rows))throw new Error('Invalid backup collection: '+collection);
+    rows.forEach(row=>{
+      if(!row||row.id==null||String(row.id)==='')throw new Error('A backup record has no document ID in '+collection);
+      const rawId=String(row.id),id=rawId.replace(/[^A-Za-z0-9_-]/g,'_').slice(0,120);
+      if(!id)throw new Error('Invalid document ID in '+collection);
+      const key=collection+'/'+id;
+      if(seen[key])throw new Error('Two backup records resolve to the same document: '+key);
+      seen[key]=true;
+      const path='schools/'+encodeURIComponent(confirmTenantId)+'/'+collection+'/'+encodeURIComponent(id);
+      const url=root+'/'+path;
+      const existing=UrlFetchApp.fetch(url,{headers:headers,muteHttpExceptions:true});
+      if(existing.getResponseCode()===200){skipped++;return;}
+      if(existing.getResponseCode()!==404)throw new Error('Could not check '+key+': '+existing.getResponseCode()+' '+existing.getContentText());
+      const fields=ssEncodeFields_({...row,tenantId:confirmTenantId});
+      const name='projects/'+cfg.project+'/databases/(default)/documents/'+path;
+      writes.push({update:{name:name,fields:fields},currentDocument:{exists:false}});
+      if(writes.length>=400)flush_();
+    });
+  });
+  flush_();
+  return {tenantId:confirmTenantId,created:created,skippedExisting:skipped,mode:'merge-only',status:'completed'};
+}
 function ssEncodeValue_(v){if(v===null||v===undefined)return {nullValue:null};if(typeof v==='string')return {stringValue:v};if(typeof v==='boolean')return {booleanValue:v};if(typeof v==='number')return Number.isInteger(v)?{integerValue:String(v)}:{doubleValue:v};if(Array.isArray(v))return {arrayValue:{values:v.map(ssEncodeValue_)}};if(typeof v==='object')return {mapValue:{fields:ssEncodeFields_(v)}};return {stringValue:String(v)};}
 function ssEncodeFields_(o){const fields={};Object.entries(o).forEach(([k,v])=>{if(k!=='__proto__'&&k!=='tenantId')fields[k]=ssEncodeValue_(v);});fields.tenantId={stringValue:String(o.tenantId||'')};return fields;}
