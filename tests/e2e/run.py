@@ -169,7 +169,7 @@ with sync_playwright() as p:
     def locked_disabled(): expect(pg.locator('#score-sheet input').first).to_be_disabled()
     check('E7 locked scores cannot be edited in the UI', locked_disabled)
     def results_check():
-        pg.goto(APP + '/index.html#/results'); pg.wait_for_selector('form[data-form=results-load]'); pg.click('form[data-form=results-load] button[type=submit]'); expect(pg.locator('#result-sheet tbody tr')).to_have_count(2)
+        pg.goto(APP + '/index.html#/results'); pg.wait_for_selector('form[data-form=results-load]'); pg.click('form[data-form=results-load] button[type=submit]'); expect(pg.locator('#result-sheet > .table-wrap tbody tr')).to_have_count(2)
         first = pg.locator('#result-sheet tbody tr').first; expect(first).to_contain_text('1/2'); expect(first).to_contain_text('Amara')
     check('E8 results compile positions from locked scores', results_check)
     def printcard():
