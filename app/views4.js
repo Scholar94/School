@@ -250,7 +250,9 @@ document.addEventListener('input', e => {
 });
 ACT['backup-export'] = async () => {
   const cols = {}; for (const c of BACKUP) { try { cols[c] = await q(c, { limit: 5000 }); } catch { cols[c] = []; } }
-  const checksum = await sha256(new TextEncoder().encode(canonical(cols))), body = { app: 'ScholarSuite', version: 1, tenantId: sid(), exportedAt: new Date().toISOString(), checksum, counts: Object.fromEntries(Object.entries(cols).map(([k, v]) => [k, v.length])), collections: cols };
+  cols.examPapers = {};
+  for (const exam of (cols.exams || [])) { try { cols.examPapers[exam.id] = await S.api.get(`${base('exams')}/${exam.id}/paper/main`); } catch { cols.examPapers[exam.id] = null; } }
+  const checksum = await sha256(new TextEncoder().encode(canonical(cols))), body = { app: 'ScholarSuite', version: 1, tenantId: sid(), exportedAt: new Date().toISOString(), checksum, counts: Object.fromEntries(Object.entries(cols).map(([k, v]) => [k, Array.isArray(v) ? v.length : Object.values(v || {}).filter(Boolean).length])), collections: cols };
   download(`backup-${sid()}-${body.exportedAt.slice(0, 10)}.json`, JSON.stringify(body), 'application/json'); await audit('backup.export', sid(), { checksum }); toast('Backup downloaded. Keep it somewhere safe.');
 };
 async function readBackup(file) { const b = JSON.parse(await file.text()); if (b.app !== 'ScholarSuite' || !b.collections) throw new Error('This is not a ScholarSuite backup.'); if (b.tenantId !== sid()) throw new Error('This backup belongs to another school.'); const sum = await sha256(new TextEncoder().encode(canonical(b.collections))); if (sum !== b.checksum) throw new Error('Backup verification failed: the file was changed or is damaged.'); return b; }
