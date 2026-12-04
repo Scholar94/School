@@ -152,10 +152,10 @@ service cloud.firestore {
       }
       match /homework/{id} {
         allow read: if leadership(schoolId) || ((staffTeach(schoolId) || admin(schoolId)) && resource.data.teacherUid == request.auth.uid) || (resource.data.status == 'published' && (assigned(schoolId, resource.data.classId) || inClass(resource.data.classId)));
-        allow create: if (staffTeach(schoolId) || admin(schoolId)) && inTenant(schoolId) && request.resource.data.teacherUid == request.auth.uid;
-        allow update: if sameTenantUpdate(schoolId) && (staffTeach(schoolId) || admin(schoolId)) && resource.data.teacherUid == request.auth.uid;
+        allow create: if inTenant(schoolId) && request.resource.data.teacherUid == request.auth.uid && (admin(schoolId) || assigned(schoolId, request.resource.data.classId));
+        allow update: if sameTenantUpdate(schoolId) && resource.data.teacherUid == request.auth.uid && (admin(schoolId) || assigned(schoolId, resource.data.classId));
       }
-      match /modelAnswers/{id} { allow read: if staffTeach(schoolId) || leadership(schoolId) || inClass(resource.data.classId); allow create: if (staffTeach(schoolId) || admin(schoolId)) && inTenant(schoolId); allow update: if (staffTeach(schoolId) || admin(schoolId)) && sameTenantUpdate(schoolId); }
+      match /modelAnswers/{id} { allow read: if staffTeach(schoolId) || leadership(schoolId) || inClass(resource.data.classId); allow create: if inTenant(schoolId) && (admin(schoolId) || assigned(schoolId, request.resource.data.classId)); allow update: if sameTenantUpdate(schoolId) && (admin(schoolId) || assigned(schoolId, resource.data.classId)); }
       match /submissions/{id} {
         allow read: if leadership(schoolId) || (member(schoolId) && resource.data.studentUid == request.auth.uid) || (member(schoolId) && (staffTeach(schoolId) || admin(schoolId)) && resource.data.teacherUid == request.auth.uid);
         allow create: if member(schoolId) && role(schoolId) == 'student' && inTenant(schoolId)
