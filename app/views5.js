@@ -7,6 +7,7 @@ import { promote, assignSubjectTeacher } from '../core/school.js';
 import { validateScores, DEFAULT_SCHEME } from '../core/assessment.js';
 import { ROLES, PERMISSIONS, defineCustomRole } from '../core/permissions.js';
 import { reportCardHTML } from '../core/reportcard.js';
+import { uploadFileToDrive, driveGatewayUrl, getProtectedFileBlobUrl } from './upload.js';
 
 addNav('lifecycle', 'Promotion & records', 'school.manage');
 addNav('academics', 'Departments & allocation', 'school.manage');
@@ -17,12 +18,12 @@ const entry = (action, from, to, reason = '') => ({ at: Date.now(), by: uid(), a
 
 // ===================== Promotion, transfers, graduation, withdrawal, history, admission forms =====================
 VIEWS.lifecycle = async () => {
-  const classes = await classList(), opts = classes.map(c => [c.id, c.name]);
+  const classes = await classList(), opts = classes.map(c => [c.id, c.name]), gwReady = !!driveGatewayUrl();
   return heading('Promotion & student records', 'Students are never deleted: every change is kept in their history.')
     + `<div class="panel"><h2>End-of-session promotion</h2><form data-form="promo-load" class="inline-form" novalidate>${field('From class', 'from', { options: opts })}${field('Promote to', 'to', { options: [['__graduate', 'Graduate (final class)'], ...opts] })}${field('Minimum average %', 'minAvg', { type: 'number', value: S.school.promotionRule?.minAverage ?? 40, attrs: 'min="0" max="100"' })}${field('Subjects passed (at least)', 'minPassed', { type: 'number', value: S.school.promotionRule?.minPassed ?? 1, attrs: 'min="0"' })}${field('Pass mark %', 'passMark', { type: 'number', value: 40, attrs: 'min="0" max="100"' })}<button class="btn primary" type="submit">Preview</button></form><div id="promo-out"></div></div>`
     + `<div class="panel"><h2>Individual change</h2><form data-form="student-action" class="inline-form" novalidate>${field('Admission no.', 'adm')}${field('Action', 'action', { options: [['transfer-class', 'Move to another class'], ['transfer-out', 'Transfer out of the school'], ['withdraw', 'Withdraw'], ['graduate', 'Graduate'], ['reinstate', 'Reinstate (active)']] })}${field('New class (for class moves)', 'target', { options: [['', '–'], ...opts], required: false })}${field('Reason', 'reason', { required: false })}<button class="btn primary" type="submit">Apply</button></form></div>`
     + `<div class="panel"><h2>Student history</h2><form data-form="student-history" class="inline-form" novalidate>${field('Admission no.', 'adm')}<button class="btn" type="submit">Show history</button></form><div id="hist-out"></div></div>`
-    + `<div class="panel"><h2>Profile & photograph</h2><form data-form="student-profile" class="inline-form" novalidate>${field('Admission no.', 'adm')}${field('Photo URL (https)', 'photoUrl', { required: false })}${field('Date of birth', 'dob', { type: 'date', required: false })}${field('Guardian name', 'guardianName', { required: false })}${field('Guardian phone', 'guardianPhone', { required: false })}${field('Address', 'address', { required: false })}<button class="btn primary" type="submit">Save profile</button></form></div>`
+    + `<div class="panel"><h2>Profile &amp; photograph</h2><form data-form="student-profile" class="inline-form" novalidate>${field('Admission no.', 'adm')}${field('Photo URL (https)', 'photoUrl', { required: false })}<div class="field"><label for="f-stuPhotoFile">Or upload student photo (Drive)</label><input id="f-stuPhotoFile" name="photoFile" type="file" accept=".jpg,.jpeg,.png" ${gwReady ? '' : 'disabled'}></div>${field('Date of birth', 'dob', { type: 'date', required: false })}${field('Guardian name', 'guardianName', { required: false })}${field('Guardian phone', 'guardianPhone', { required: false })}${field('Address', 'address', { required: false })}<button class="btn primary" type="submit">Save profile</button></form></div>`
     + `<div class="panel"><h2>Admission form</h2><form data-form="admission-print" class="inline-form" novalidate>${field('Admission no. (leave blank for an empty form)', 'adm', { required: false })}<button class="btn" type="submit">Print admission form</button></form></div>`;
 };
 const findStudent = async adm => { const s = await S.api.get(`${sch()}/students/${docId(adm.trim())}`); if (!s) throw new Error('No student has that admission number.'); return s; };
@@ -49,7 +50,13 @@ FORM['student-action'] = async f => {
 };
 FORM['student-history'] = async f => { const s = await findStudent(f.elements.adm.value); document.querySelector('#hist-out').innerHTML = `<p><strong>${esc(s.firstName)} ${esc(s.lastName)}</strong> · ${statusPill(s.status || 'active')} · class ${esc(s.classId)}</p>${tableHTML(['When', 'Change', 'From', 'To', 'Reason'], (s.history || []).slice().reverse().map(h => `<tr><td>${esc(fmtDate(h.at))}</td><td>${esc(h.action)}</td><td>${esc(h.from)}</td><td>${esc(h.to)}</td><td>${esc(h.reason)}</td></tr>`), 'No changes recorded yet.')}`; };
 FORM['student-profile'] = async f => {
-  guard(); const v = n => f.elements[n].value.trim(), s = await findStudent(v('adm')), patch = {}; if (v('photoUrl')) { if (!/^https:\/\//.test(v('photoUrl'))) throw new Error('The photo URL must start with https://'); patch.photoUrl = v('photoUrl'); }
+  guard(); const v = n => f.elements[n].value.trim(), s = await findStudent(v('adm')), patch = {};
+  if (v('photoUrl')) { if (!/^https:\/\//.test(v('photoUrl'))) throw new Error('The photo URL must start with https://'); patch.photoUrl = v('photoUrl'); }
+  const photoFile = f.elements.photoFile?.files?.[0];
+  if (photoFile) {
+    const up = await uploadFileToDrive(photoFile, { category: 'student-photo', module: 'students', studentId: s.id, entityId: s.id, audience: ['all'] }, { dedupe: 'reuse' });
+    patch.photoFileId = up.id;
+  }
   for (const k of ['dob', 'guardianName', 'guardianPhone', 'address']) if (v(k)) patch[k] = v(k); if (!Object.keys(patch).length) throw new Error('Enter at least one field to update.');
   await S.api.update(`${base('students')}/${s.id}`, patch); await audit('student.profile', s.id); toast('Profile saved.');
 };
@@ -141,11 +148,34 @@ FORM['role-add'] = async f => {
 };
 FORM['role-assign'] = async f => { guard(); const m = window.__rmem.find(x => x.id === f.elements.member.value), rid_ = f.elements.role.value, r = window.__roles.find(x => x.id === rid_); if (!m) throw new Error('Choose a staff member.'); if (rid_ && r.base !== m.role) throw new Error(`That role is based on ${r.base}; this person is a ${m.role}.`); await S.api.update(`${base('members')}/${m.id}`, { customRole: rid_ }); await audit('role.assign', m.id, { role: rid_ }); toast(rid_ ? 'Role assigned. It applies the next time they sign in.' : 'Custom role removed.'); refresh(); };
 
-// ===================== Report card (full layout) =====================
+// ===================== Report card (full layout + protected Drive photo/logo resolution) =====================
 ACT['print-card'] = async el => {
   const row = window.__compiled.rows.find(r => r.student.id === el.dataset.sid), sc = S.school, classId = row.subjects.length ? el.dataset.cls || document.querySelector('form[data-form=results-load] [name=classId]').value : '';
-  const [st, subjects, att, rem] = await Promise.all([S.api.get(`${sch()}/students/${row.student.id}`), subjList(), q('attendance', { where: [['classId', '==', classId], ['studentId', '==', row.student.id]], limit: 400 }).catch(() => []), q('remarks', { where: [['classId', '==', classId], ['studentId', '==', row.student.id]] }).catch(() => [])]);
-  const ok = rem.filter(r => r.approved && r.session === sc.currentSession && r.term === sc.currentTerm), cls = ok.find(r => r.kind === 'class'), minAvg = sc.promotionRule?.minAverage ?? 40, scheme = sc.assessmentScheme || DEFAULT_SCHEME;
-  document.querySelector('#printArea').innerHTML = reportCardHTML(sc, row, { classTeacher: cls?.text || '', principal: cls?.principalRemark || '', photoUrl: st?.photoUrl, ratings: cls?.ratings, attendance: { present: att.filter(a => a.status !== 'absent').length, total: att.length }, promotion: row.average >= minAvg ? 'Eligible for promotion' : 'Repeat recommended (final decision by the school)', subjectNames: Object.fromEntries(subjects.map(s => [s.id, s.name])), subjectRemarks: Object.fromEntries(ok.filter(r => r.kind === 'subject').map(r => [r.subjectId, r.text])), gradeKey: scheme.grades, session: sc.currentSession, term: sc.currentTerm });
+  const session = window.__compiled.session || sc.currentSession, term = window.__compiled.term || sc.currentTerm;
+  const [st, subjects, att, rem] = await Promise.all([
+    S.api.get(`${sch()}/students/${row.student.id}`),
+    subjList(),
+    q('attendance', { where: [['classId', '==', classId], ['studentId', '==', row.student.id]], limit: 400 }).catch(() => []),
+    q('remarks', { where: [['classId', '==', classId], ['studentId', '==', row.student.id]] }).catch(() => [])
+  ]);
+  const ok = rem.filter(r => r.approved && r.session === session && r.term === term), cls = ok.find(r => r.kind === 'class'), minAvg = sc.promotionRule?.minAverage ?? 40, scheme = sc.assessmentScheme || DEFAULT_SCHEME;
+  let photoSrc = '', logoSrc = '';
+  if (st?.photoFileId) try { photoSrc = (await getProtectedFileBlobUrl(st.photoFileId)).url; } catch {}
+  if (sc?.logoFileId) try { logoSrc = (await getProtectedFileBlobUrl(sc.logoFileId)).url; } catch {}
+  document.querySelector('#printArea').innerHTML = reportCardHTML(sc, row, {
+    classTeacher: cls?.text || '',
+    principal: cls?.principalRemark || '',
+    photoUrl: st?.photoUrl,
+    photoSrc,
+    logoSrc,
+    ratings: cls?.ratings,
+    attendance: { present: att.filter(a => a.status !== 'absent').length, total: att.length },
+    promotion: row.average >= minAvg ? 'Eligible for promotion' : 'Repeat recommended (final decision by the school)',
+    subjectNames: Object.fromEntries(subjects.map(s => [s.id, s.name])),
+    subjectRemarks: Object.fromEntries(ok.filter(r => r.kind === 'subject').map(r => [r.subjectId, r.text])),
+    gradeKey: scheme.grades,
+    session,
+    term
+  });
   window.print();
 };

@@ -2,7 +2,7 @@
 // It does NOT enforce Firestore security rules; rules are covered by tests/rules (emulator) separately.
 import http from 'node:http';
 import { fromValue, fromFields, toFields } from '../app/api.js';
-const users = new Map(), byEmail = new Map(), docs = new Map(), oobs = [];
+const users = new Map(), byEmail = new Map(), docs = new Map(), oobs = [], driveBlobs = new Map();
 let seq = 0;
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
 const send = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', ...cors }); res.end(JSON.stringify(obj)); };
@@ -40,7 +40,25 @@ const server = http.createServer(async (req, res) => {
     if (path === '/__seed') { docs.set(j.path, toFields(j.data)); return send(res, 200, { ok: true }); }
     if (path === '/__delete') { docs.delete(url.searchParams.get('path')); return send(res, 200, { ok: true }); }
     if (path === '/__dump') return send(res, 200, Object.fromEntries([...docs].map(([k, v]) => [k, fromFields(v)])));
-    if (path === '/drive') { const d = JSON.parse(body); if (d.action === 'download') return send(res, 200, d.idToken?.startsWith('tok:') ? { ok: true, base64: Buffer.from('hello pdf').toString('base64'), name: 'x.pdf', mimeType: 'application/pdf' } : { ok: false, error: 'You do not have access to this file' }); if (d.action === 'delete') return send(res, 200, { ok: true }); if (!d.idToken || !d.idToken.startsWith('tok:')) return send(res, 200, { ok: false, error: 'Invalid sign-in token' }); if (!/\.(pdf|docx?|xlsx?|pptx?|jpe?g|png)$/i.test(d.name || '')) return send(res, 200, { ok: false, error: 'File type is not allowed' }); return send(res, 200, { ok: true, fileId: 'drv' + (++seq), name: d.name, size: Buffer.from(d.base64 || '', 'base64').length, sha256: d.sha256, schoolId: d.schoolId, mimeType: d.mimeType }); }
+    if (path === '/drive') {
+      const d = JSON.parse(body);
+      if (d.action === 'download') {
+        if (!d.idToken?.startsWith('tok:')) return send(res, 200, { ok: false, error: 'You do not have access to this file' });
+        const saved = driveBlobs.get(d.fileDocId);
+        return send(res, 200, saved ? { ok: true, ...saved } : { ok: true, base64: Buffer.from('hello pdf').toString('base64'), name: 'x.pdf', mimeType: 'application/pdf' });
+      }
+      if (d.action === 'delete') {
+        if (d.fileDocId) { driveBlobs.delete(d.fileDocId); if (d.schoolId) docs.delete(`schools/${d.schoolId}/files/${d.fileDocId}`); }
+        return send(res, 200, { ok: true });
+      }
+      if (!d.idToken || !d.idToken.startsWith('tok:')) return send(res, 200, { ok: false, error: 'Invalid sign-in token' });
+      if (!/\.(pdf|docx?|xlsx?|pptx?|jpe?g|png)$/i.test(d.name || '')) return send(res, 200, { ok: false, error: 'File type is not allowed' });
+      if (/quota-test/.test(d.name || '')) return send(res, 200, { ok: false, error: 'Service invoked too many times: quota exceeded' });
+      const fileId = 'drv' + (++seq);
+      const folderPath = ['SCHOOLS', d.schoolId, d.category || 'OTHER DOCUMENTS'].join('/');
+      driveBlobs.set(fileId, { base64: d.base64, name: d.name, mimeType: d.mimeType });
+      return send(res, 200, { ok: true, fileId, folderId: 'fld' + seq, folderPath, name: d.name, size: Buffer.from(d.base64 || '', 'base64').length, sha256: d.sha256, schoolId: d.schoolId, mimeType: d.mimeType });
+    }
     const m = path.match(/accounts:(\w+)$/);
     if (m) {
       if (m[1] === 'signUp') { if (byEmail.has(j.email)) return err(res, 400, 'EMAIL_EXISTS'); const id = 'uid' + ++seq; users.set(id, { id, email: j.email, pw: j.password, verified: false }); byEmail.set(j.email, id); return send(res, 200, { localId: id, idToken: 'tok:' + id, refreshToken: 'ref:' + id, expiresIn: '3600' }); }

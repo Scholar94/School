@@ -1,13 +1,14 @@
 import { S, esc, slug, docId, toast, field, statusPill, tableHTML, heading, download } from './state.js';
 import { allowed, writeBlock, refresh, subState } from './main.js';
-import { transitionSchool } from '../core/school.js';
+import { transitionSchool, validateSession } from '../core/school.js';
 import { can } from '../core/permissions.js';
 import { PACKAGES, canAdd, hasFeature, featuresFor } from '../core/subscription.js';
 import { previewImport, toCSV } from '../core/csv.js';
 import { validateScheme, validateScores, compute, DEFAULT_SCHEME } from '../core/assessment.js';
-import { compileClass, reportCardHTML } from '../core/reportcard.js';
+import { compileClass, gradeDistribution, reportCardHTML } from '../core/reportcard.js';
 import { writeSafe } from './offline.js';
 import { ROLES } from '../core/permissions.js';
+import { uploadFileToDrive, driveGatewayUrl } from './upload.js';
 
 export const NAV = [];
 export const ORDER = ['dashboard', 'portal', 'exams', 'students', 'attendance', 'idcards', 'scores', 'remarks', 'results', 'cbt', 'notes', 'homework', 'timetable', 'finance', 'library', 'notices', 'documents', 'analytics', 'search', 'setup', 'lifecycle', 'academics', 'roles', 'people', 'backups', 'settings', 'schools', 'resellers', 'announce', 'support', 'reseller'];
@@ -73,27 +74,39 @@ export const VIEWS = {
   },
 
   async results() {
-    const classes = await scoped();
-    return heading('Results', 'Class positions use published (locked) results only') + `<div class="panel"><form data-form="results-load" class="inline-form" novalidate>${field('Class', 'classId', { options: classes.length ? classes.map(c => [c.id, c.name]) : [['', 'No classes']] })}<button class="btn primary" type="submit">Compile</button></form><div id="result-sheet"></div></div>`;
+    const [classes, sessions] = await Promise.all([scoped(), q('sessions').catch(() => [])]);
+    const sessOpts = [...new Set([S.school.currentSession, ...sessions.map(x => x.name || x.id)].filter(Boolean))];
+    return heading('Results', 'Class positions use published (locked) results only', '<button class="btn" data-act="export-results" type="button">Export CSV</button>')
+      + `<div class="panel"><form data-form="results-load" class="inline-form" novalidate>${field('Class', 'classId', { options: classes.length ? classes.map(c => [c.id, c.name]) : [['', 'No classes']] })}${field('Session', 'session', { options: sessOpts.length ? sessOpts : [['', S.school.currentSession || '']], value: S.school.currentSession || '', required: false })}${field('Term', 'term', { options: [1, 2, 3], value: S.school.currentTerm || 1 })}<button class="btn primary" type="submit">Compile</button></form><div id="result-sheet"></div></div>`;
   },
 
   async setup() {
-    const [classes, subjects] = await Promise.all([classList(), subjList()]), sc = S.school.assessmentScheme || DEFAULT_SCHEME;
+    const [classes, subjects, sessions] = await Promise.all([classList(), subjList(), q('sessions').catch(() => [])]), sc = S.school.assessmentScheme || DEFAULT_SCHEME;
     const compRows = sc.components.map(c => `<tr><td><input type="hidden" name="ckey" value="${esc(c.key)}"><input class="grid-input" style="width:160px" name="clabel" value="${esc(c.label)}" aria-label="Component name"></td><td><input class="grid-input" name="cmax" type="number" min="1" value="${c.max}" aria-label="Maximum marks"></td></tr>`).join('');
     const gradeRows = sc.grades.map(g => `<tr><td><input class="grid-input" name="gmin" type="number" min="0" max="100" value="${g.min}" aria-label="Minimum percent"></td><td><input class="grid-input" name="ggrade" value="${esc(g.grade)}" aria-label="Grade"></td><td><input class="grid-input" style="width:140px" name="gremark" value="${esc(g.remark)}" aria-label="Remark"></td></tr>`).join('');
-    return heading('School setup', 'Session, classes, subjects and assessment structure')
-      + `<div class="panel"><h2>Academic session</h2><form data-form="session" class="inline-form" novalidate>${field('Session', 'session', { value: S.school.currentSession, hint: 'Format 2026/2027', attrs: 'pattern="\\d{4}/\\d{4}"' })}${field('Term', 'term', { options: [1, 2, 3], value: S.school.currentTerm })}<button class="btn primary" type="submit">Save</button></form></div>`
-      + `<div class="two-col"><div class="panel"><h2>Classes</h2><form data-form="class-add" class="inline-form" novalidate>${field('Class name', 'name')}<button class="btn primary" type="submit">Add</button></form>${tableHTML(['ID', 'Name'], classes.map(c => `<tr><td>${esc(c.id)}</td><td>${esc(c.name)}</td></tr>`), 'No classes yet.')}</div>`
-      + `<div class="panel"><h2>Subjects</h2><form data-form="subject-add" class="inline-form" novalidate>${field('Subject name', 'name')}<button class="btn primary" type="submit">Add</button></form>${tableHTML(['ID', 'Name'], subjects.map(c => `<tr><td>${esc(c.id)}</td><td>${esc(c.name)}</td></tr>`), 'No subjects yet.')}</div></div>`
+    return heading('School setup', 'Session, classes, arms/streams, subjects and assessment structure')
+      + `<div class="panel"><h2>Academic session</h2><form data-form="session" class="inline-form" novalidate>${field('Session', 'session', { value: S.school.currentSession, hint: 'Format 2026/2027', attrs: 'pattern="\\d{4}/\\d{4}"' })}${field('Term', 'term', { options: [1, 2, 3], value: S.school.currentTerm })}<button class="btn primary" type="submit">Save</button></form>
+      <details style="margin-top:10px"><summary>Manage session calendar &amp; term dates (${sessions.length})</summary>
+      <form data-form="session-create" class="inline-form" novalidate>${field('Session name', 'name', { hint: 'e.g. 2026/2027', attrs: 'pattern="\\d{4}/\\d{4}"' })}${field('Term 1 start', 't1s', { type: 'date' })}${field('Term 1 end', 't1e', { type: 'date' })}${field('Term 2 start', 't2s', { type: 'date', required: false })}${field('Term 2 end', 't2e', { type: 'date', required: false })}${field('Term 3 start', 't3s', { type: 'date', required: false })}${field('Term 3 end', 't3e', { type: 'date', required: false })}<button class="btn" type="submit">Add session</button></form>
+      ${tableHTML(['Session', 'Terms', 'Status', ''], sessions.map(s => `<tr><td>${esc(s.name)}</td><td>${(s.terms || []).map(t => esc(t.name)).join(', ')}</td><td>${statusPill(s.name === S.school.currentSession ? 'active' : 'draft')}</td><td>${s.name !== S.school.currentSession ? `<button class="btn" data-act="session-activate" data-name="${esc(s.name)}" type="button">Set current</button>` : ''}</td></tr>`), 'No saved sessions yet.')}</details></div>`
+      + `<div class="two-col"><div class="panel"><h2>Classes &amp; arms</h2><form data-form="class-add" class="inline-form" novalidate>${field('Class name', 'name')}${field('Arm / stream', 'arm', { required: false, hint: 'e.g. A, Gold, Science' })}${field('Capacity', 'capacity', { type: 'number', required: false, attrs: 'min="1"' })}<button class="btn primary" type="submit">Add</button></form>${tableHTML(['ID', 'Name', 'Arm', 'Capacity'], classes.map(c => `<tr><td>${esc(c.id)}</td><td>${esc(c.name)}</td><td>${esc(c.arm || '–')}</td><td>${c.capacity || '–'}</td></tr>`), 'No classes yet.')}</div>`
+      + `<div class="panel"><h2>Subjects</h2><form data-form="subject-add" class="inline-form" novalidate>${field('Subject name', 'name')}${field('Code', 'code', { required: false, hint: 'e.g. MTH101' })}<button class="btn primary" type="submit">Add</button></form>${tableHTML(['ID', 'Name', 'Code'], subjects.map(c => `<tr><td>${esc(c.id)}</td><td>${esc(c.name)}</td><td>${esc(c.code || '–')}</td></tr>`), 'No subjects yet.')}</div></div>`
       + `<div class="panel"><h2>Assessment structure</h2><p class="hint">Define your own components and grade bands. Totals must be positive; bands must start at 0.</p><form data-form="scheme" novalidate><table><thead><tr><th>Component</th><th>Max marks</th></tr></thead><tbody id="comp-rows">${compRows}</tbody></table><button class="btn" data-act="add-comp" type="button">Add component</button><table style="margin-top:14px"><thead><tr><th>Min %</th><th>Grade</th><th>Remark</th></tr></thead><tbody id="grade-rows">${gradeRows}</tbody></table><button class="btn" data-act="add-grade" type="button">Add grade band</button> <button class="btn primary" type="submit">Save structure</button></form></div>`;
   },
 
   async people() {
-    const [inv, mem, classes] = await Promise.all([q('invites'), q('members'), classList()]);
+    const [inv, mem, classes, teachers, parents, pinv, stu] = await Promise.all([q('invites'), q('members'), classList(), q('teachers').catch(() => []), q('parents').catch(() => []), q('parentInvites').catch(() => []), allStudents().catch(() => [])]);
     const roles = Object.keys(ROLES).filter(r => !['platformOwner', 'superAdmin', 'reseller'].includes(r));
-    return heading('Staff & invitations', 'Invite staff, parents and students by email. They register, verify their email, then join with the code.')
+    const staffMem = mem.filter(m => !['student', 'parent'].includes(m.role));
+    const linkableMem = mem.filter(m => ['parent', 'student'].includes(m.role));
+    const tMap = Object.fromEntries(teachers.map(t => [t.id, t]));
+    const gwReady = !!driveGatewayUrl();
+    return heading('Staff, parents & invitations', 'Invite staff, parents and students by email, manage teacher profiles & photos, and link parents to children.')
       + `<div class="panel"><form data-form="invite" class="inline-form" novalidate>${field('Email', 'email', { type: 'email' })}${field('Role', 'role', { options: roles })}${field('Classes (comma-separated IDs)', 'classIds', { required: false, hint: classes.map(c => c.id).join(', ') || 'No classes yet' })}${field('Linked student admission nos. (students and parents)', 'studentIds', { required: false })}<button class="btn primary" type="submit">Create invitation</button></form><div id="invite-out"></div></div>`
-      + `<div class="panel"><h2>Members</h2>${tableHTML(['Email', 'Role', 'Classes', 'Status'], mem.map(m => `<tr><td>${esc(m.email)}</td><td>${esc(m.role)}</td><td>${esc((m.assignedClasses || []).join(', '))}</td><td>${statusPill(m.active ? 'active' : 'inactive')}</td></tr>`))}</div>`
+      + `<div class="panel"><h2>Members</h2>${tableHTML(['Email', 'Role', 'Classes / Linked', 'Status'], mem.map(m => `<tr><td>${esc(m.email)}</td><td>${esc(m.role)}${m.customRole ? ` <span class="hint">(${esc(m.customRole)})</span>` : ''}</td><td>${esc([...(m.assignedClasses || []), ...(m.linkedStudentIds || [])].join(', '))}</td><td>${statusPill(m.active ? 'active' : 'inactive')}</td></tr>`))}</div>`
+      + `<div class="panel"><h2>Teacher &amp; staff profiles</h2><form data-form="teacher-profile" class="inline-form" novalidate>${field('Staff member', 'teacherUid', { options: staffMem.map(m => [m.id, `${m.email} (${m.role})`]) })}${field('Full name', 'name')}${field('Qualification / specialization', 'qualification', { required: false })}${field('Phone', 'phone', { required: false })}<div class="field"><label for="f-teacherPhoto">Staff photo (Drive)</label><input id="f-teacherPhoto" name="photoFile" type="file" accept=".jpg,.jpeg,.png" ${gwReady ? '' : 'disabled'}></div><button class="btn primary" type="submit">Save teacher profile</button></form>${tableHTML(['Photo', 'Name', 'Email', 'Qualification', 'Phone'], staffMem.map(m => { const tp = tMap[m.id]; const ph = tp?.photoFileId ? `<img class="preview-thumb" data-drive-img="${esc(tp.photoFileId)}" alt="${esc(tp.name || m.email)}" hidden>` : (tp?.photoUrl && /^https:\/\//.test(tp.photoUrl) ? `<img class="preview-thumb" src="${esc(tp.photoUrl)}" alt="${esc(tp.name || m.email)}">` : '–'); return `<tr><td>${ph}</td><td>${esc(tp?.name || '–')}</td><td>${esc(m.email)}</td><td>${esc(tp?.qualification || '–')}</td><td>${esc(tp?.phone || '–')}</td></tr>`; }), 'No staff members yet.')}</div>`
+      + `<div class="two-col"><div class="panel"><h2>Parent linking codes</h2><form data-form="parent-link-code" class="inline-form" novalidate>${field('Student', 'studentId', { options: stu.length ? stu.map(s => [s.id, `${s.admissionNo} · ${s.firstName} ${s.lastName}`]) : [['', 'Add students first']] })}${field('Parent email (optional)', 'email', { type: 'email', required: false })}<button class="btn primary" type="submit">Generate link code</button></form><div id="parent-code-out"></div>${tableHTML(['Code', 'Student', 'Email', 'Status'], pinv.map(p => `<tr><td><code>${esc(p.id)}</code></td><td>${esc(p.studentId)}</td><td>${esc(p.email || 'Any parent')}</td><td>${statusPill(p.used ? 'used' : 'open')}</td></tr>`), 'No parent link codes yet.')}</div>`
+      + `<div class="panel"><h2>Link child to existing account</h2><form data-form="member-link-student" class="inline-form" novalidate>${field('Parent / student member', 'memberUid', { options: linkableMem.length ? linkableMem.map(m => [m.id, `${m.email} (${m.role})`]) : [['', 'No parent/student members yet']] })}${field('Student', 'studentId', { options: stu.length ? stu.map(s => [s.id, `${s.admissionNo} · ${s.firstName} ${s.lastName}`]) : [['', 'No students yet']] })}<button class="btn" type="submit">Link student</button></form>${tableHTML(['Parent', 'Phone', 'Linked students'], parents.map(p => `<tr><td>${esc(p.name || p.email)}</td><td>${esc(p.phone || '–')}</td><td>${esc((p.studentIds || []).join(', '))}</td></tr>`), 'No parent directory profiles yet.')}</div></div>`
       + `<div class="panel"><h2>Invitations</h2>${tableHTML(['Email', 'Role', 'Code', 'Status'], inv.map(i => `<tr><td>${esc(i.email)}</td><td>${esc(i.role)}</td><td><code>${esc(i.id)}</code></td><td>${statusPill(i.used ? 'used' : 'open')}</td></tr>`))}</div>`;
   },
 
@@ -135,8 +148,17 @@ export const FORM = {
     await audit('student.create', id); toast('Student added.'); refresh();
   },
   async session(f) { guard(); const s = f.elements.session.value.trim(), [a, b] = s.split('/').map(Number); if (!/^\d{4}\/\d{4}$/.test(s) || b !== a + 1) throw new Error('Session must look like 2026/2027 with consecutive years.'); await S.api.update(sch(), { currentSession: s, currentTerm: Number(f.elements.term.value) }); S.school.currentSession = s; S.school.currentTerm = Number(f.elements.term.value); toast('Session saved.'); refresh(); },
-  async 'class-add'(f) { guard(); const name = f.elements.name.value.trim(), id = slug(name); if (!id) throw new Error('Enter a class name.'); try { await S.api.create(`${base('classes')}/${id}`, { tenantId: sid(), name }); } catch (e) { throw new Error(e.status === 409 ? 'That class already exists.' : e.message); } toast('Class added.'); refresh(); },
-  async 'subject-add'(f) { guard(); const name = f.elements.name.value.trim(), id = slug(name); if (!id) throw new Error('Enter a subject name.'); try { await S.api.create(`${base('subjects')}/${id}`, { tenantId: sid(), name }); } catch (e) { throw new Error(e.status === 409 ? 'That subject already exists.' : e.message); } toast('Subject added.'); refresh(); },
+  async 'session-create'(f) {
+    guard(); const v = n => f.elements[n].value.trim();
+    const existing = await q('sessions').catch(() => []);
+    const terms = [[1, 't1s', 't1e'], [2, 't2s', 't2e'], [3, 't3s', 't3e']].filter(([, s, e]) => v(s) && v(e)).map(([i, s, e]) => ({ name: 'Term ' + i, term: i, start: Date.parse(v(s)), end: Date.parse(v(e)) }));
+    const valid = validateSession({ name: v('name'), terms }, existing);
+    const id = docId(valid.name);
+    await S.api.create(`${base('sessions')}/${id}`, { tenantId: sid(), ...valid }, { serverTime: ['createdAt'] });
+    await audit('session.create', id); toast('Academic session added.'); refresh();
+  },
+  async 'class-add'(f) { guard(); const name = f.elements.name.value.trim(), arm = f.elements.arm?.value.trim() || '', cap = f.elements.capacity?.value ? Number(f.elements.capacity.value) : null, id = slug(arm ? `${name}-${arm}` : name); if (!id) throw new Error('Enter a class name.'); try { await S.api.create(`${base('classes')}/${id}`, { tenantId: sid(), name: arm ? `${name} (${arm})` : name, arm, ...(cap ? { capacity: cap } : {}) }); } catch (e) { throw new Error(e.status === 409 ? 'That class already exists.' : e.message); } toast('Class added.'); refresh(); },
+  async 'subject-add'(f) { guard(); const name = f.elements.name.value.trim(), code = f.elements.code?.value.trim() || '', id = slug(name); if (!id) throw new Error('Enter a subject name.'); try { await S.api.create(`${base('subjects')}/${id}`, { tenantId: sid(), name, ...(code ? { code } : {}) }); } catch (e) { throw new Error(e.status === 409 ? 'That subject already exists.' : e.message); } toast('Subject added.'); refresh(); },
   async scheme(f) {
     guard(); const all = n => [...f.querySelectorAll(`[name=${n}]`)].map(x => x.value.trim());
     // Keys are immutable once created, so renaming a label never orphans saved scores.
@@ -152,6 +174,40 @@ export const FORM = {
     await S.api.create(`${base('invites')}/${code}`, { tenantId: sid(), email, role, classIds, studentIds: f.elements.studentIds.value.split(',').map(s => docId(s)).filter(Boolean), used: false, createdBy: S.user.uid }, { serverTime: ['createdAt'] });
     await audit('invite.create', code, { role });
     document.querySelector('#invite-out').innerHTML = `<div class="okmsg" role="status">Invitation created. Give <strong>${esc(email)}</strong> the school ID <code id="inv-school">${esc(sid())}</code> and code <code id="inv-code">${esc(code)}</code>.</div>`; toast('Invitation created.');
+  },
+  async 'teacher-profile'(f) {
+    guard(); const v = n => f.elements[n].value.trim(), mUid = v('teacherUid'); if (!mUid) throw new Error('Choose a staff member.');
+    const existing = await S.api.get(`${base('teachers')}/${mUid}`).catch(() => null);
+    let photoFileId = existing?.photoFileId || '';
+    const photoFile = f.elements.photoFile?.files?.[0];
+    if (photoFile) {
+      const up = await uploadFileToDrive(photoFile, { category: 'teacher-photo', module: 'teachers', entityId: mUid, teacherUid: mUid, audience: ['all'] }, { dedupe: 'reuse' });
+      photoFileId = up.id;
+    }
+    const mem = (await q('members')).find(m => m.id === mUid);
+    const data = { tenantId: sid(), authUid: mUid, email: mem?.email || '', name: v('name'), qualification: v('qualification'), phone: v('phone'), photoFileId };
+    await S.api.set(`${base('teachers')}/${mUid}`, data, { serverTime: ['updatedAt'] });
+    await audit('teacher.profile', mUid); toast('Teacher profile saved.'); refresh();
+  },
+  async 'parent-link-code'(f) {
+    guard(); const studentId = f.elements.studentId.value, email = f.elements.email.value.trim().toLowerCase();
+    if (!studentId) throw new Error('Select a student.');
+    const code = 'PAR-' + crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase();
+    await S.api.create(`${base('parentInvites')}/${code}`, { tenantId: sid(), studentId, email, used: false, createdBy: S.user.uid }, { serverTime: ['createdAt'] });
+    await audit('parentInvite.create', code, { studentId });
+    document.querySelector('#parent-code-out').innerHTML = `<div class="okmsg" role="status">Parent link code: <code>${esc(code)}</code> for <strong>${esc(studentId)}</strong>.</div>`;
+    toast('Parent link code generated.');
+  },
+  async 'member-link-student'(f) {
+    guard(); const mUid = f.elements.memberUid.value, stId = f.elements.studentId.value;
+    if (!mUid || !stId) throw new Error('Choose both a member and a student.');
+    const m = await S.api.get(`${base('members')}/${mUid}`); if (!m) throw new Error('Member not found.');
+    const linked = [...new Set([...(m.linkedStudentIds || []), stId])];
+    await S.api.update(`${base('members')}/${mUid}`, { linkedStudentIds: linked });
+    if (m.role === 'parent') {
+      await S.api.set(`${base('parents')}/${mUid}`, { tenantId: sid(), authUid: mUid, email: m.email, name: m.email, studentIds: linked }, { serverTime: ['updatedAt'] });
+    }
+    await audit('member.link-student', mUid, { studentId: stId }); toast('Student linked to account.'); refresh();
   },
   async 'scores-load'(f) {
     const classId = f.elements.classId.value, subjectId = f.elements.subjectId.value; if (!subjectId) throw new Error('Create a subject first.');
@@ -181,10 +237,16 @@ export const FORM = {
   },
   async 'results-load'(f) {
     const classId = f.elements.classId.value; if (!classId) throw new Error('No class selected.');
-    const sc = S.school.assessmentScheme || DEFAULT_SCHEME, [stu, rs] = await Promise.all([studentsFor(classId), q('scores', { where: [['classId', '==', classId], ['term', '==', S.school.currentTerm], ['session', '==', S.school.currentSession]] })]);
+    const session = (f.elements.session?.value || S.school.currentSession || '').trim(), term = Number(f.elements.term?.value || S.school.currentTerm || 1);
+    const sc = S.school.assessmentScheme || DEFAULT_SCHEME, [stu, rs, subjects] = await Promise.all([studentsFor(classId), q('scores', { where: [['classId', '==', classId], ['term', '==', term], ['session', '==', session]] }), subjList()]);
     const out = compileClass(sc, rs.filter(r => r.complete).map(r => ({ studentId: r.studentId, subjectId: r.subjectId, scores: r.scores, locked: r.locked })), stu.map(s => ({ id: s.id, name: `${s.firstName} ${s.lastName}` })));
-    window.__compiled = out;
-    document.querySelector('#result-sheet').innerHTML = out.rows.length ? `<p id="res-stats">Class average ${out.stats.average} · highest ${out.stats.highest} · lowest ${out.stats.lowest}</p>` + tableHTML(['Position', 'Student', 'Subjects', 'Total', 'Average', 'Passed', ''], out.rows.sort((a, b) => a.position - b.position).map(r => `<tr><td>${r.position}/${r.outOf}</td><td>${esc(r.student.name)}</td><td>${r.subjects.length}</td><td>${r.total}</td><td>${r.average}</td><td>${r.passed}</td><td><button class="btn" data-act="print-card" data-sid="${esc(r.student.id)}" type="button">Print report card</button></td></tr>`)) : '<div class="empty-state">No published results for this class yet. Results appear after scores are complete and locked.</div>';
+    const sn = Object.fromEntries(subjects.map(s => [s.id, s.name])), dist = gradeDistribution(out.rows);
+    window.__compiled = { ...out, session, term, classId, sn };
+    document.querySelector('#result-sheet').innerHTML = out.rows.length
+      ? `<p id="res-stats">Class average ${out.stats.average} · highest ${out.stats.highest} · lowest ${out.stats.lowest} · Grades: ${Object.entries(dist).map(([g, n]) => `${esc(g)}=${n}`).join(', ') || '–'}</p>`
+      + tableHTML(['Position', 'Student', 'Subjects', 'Total', 'Average', 'Passed', ''], out.rows.sort((a, b) => a.position - b.position).map(r => `<tr><td>${r.position}/${r.outOf}</td><td>${esc(r.student.name)}</td><td>${r.subjects.length}</td><td>${r.total}</td><td>${r.average}</td><td>${r.passed}</td><td><button class="btn" data-act="print-card" data-sid="${esc(r.student.id)}" data-cls="${esc(classId)}" type="button">Print report card</button></td></tr>`))
+      + `<details style="margin-top:10px"><summary>Subject positions &amp; breakdown</summary>${tableHTML(['Student', 'Subject', 'Total', 'Grade', 'Subject pos.'], out.rows.flatMap(r => r.subjects.map(x => `<tr><td>${esc(r.student.name)}</td><td>${esc(sn[x.subjectId] || x.subjectId)}</td><td>${x.total}</td><td>${esc(x.grade)}</td><td>${esc(r.subjectPositions?.[x.subjectId] ?? '')}</td></tr>`)))}</details>`
+      : '<div class="empty-state">No published results for this class yet. Results appear after scores are complete and locked.</div>';
   },
 };
 
@@ -209,6 +271,15 @@ export const ACT = {
     await audit('scores.reopen', r.id, { reason }); toast('Result reopened.'); await FORM['scores-load'](document.querySelector('form[data-form=scores-load]'));
   },
   'print-card'(el) { const row = window.__compiled.rows.find(r => r.student.id === el.dataset.sid); document.querySelector('#printArea').innerHTML = reportCardHTML(S.school, row, { classTeacher: '', principal: '' }); window.print(); },
+  'export-results'() {
+    const c = window.__compiled; if (!c?.rows?.length) throw new Error('Compile results first.');
+    download(`results-${c.classId}-${c.session}-T${c.term}.csv`, toCSV([['position', 'outOf', 'student', 'total', 'average', 'passed'], ...c.rows.map(r => [r.position, r.outOf, r.student.name, r.total, r.average, r.passed])]));
+  },
+  async 'session-activate'(el) {
+    guard(); const name = el.dataset.name;
+    await S.api.update(sch(), { currentSession: name, currentTerm: 1 }); S.school.currentSession = name; S.school.currentTerm = 1;
+    toast(`Active session set to ${name}.`); refresh();
+  },
   async 'school-active'(el) { await setStatus(el.dataset.id, 'active'); },
   async 'school-suspended'(el) { if (!confirm('Suspend this school? Its users will lose access until reactivated.')) return; await setStatus(el.dataset.id, 'suspended'); },
 };

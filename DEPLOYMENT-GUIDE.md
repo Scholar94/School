@@ -1,26 +1,28 @@
 # ScholarSuite deployment guide
 
-## 1. Prepare source
-1. Extract the project ZIP.
-2. Create a GitHub repository and upload the project files.
-3. Do not commit service-account credentials or private keys.
-4. If using GitHub Pages, enable Pages for the selected branch and directory. Use HTTPS.
+## 1. Prepare source & host
+1. Host the project files (or run `npm install && npm start` behind HTTPS on port `3000`).
+2. Never commit service-account credentials or private keys.
+3. Configure `firebase-config.js` (`window.SS_CONFIG`) with your Firebase web config and deployed Apps Script `/exec` `driveUploadUrl`. Ensure HTTPS is active so PWA installation and secure cookies/service worker caching work.
 
 ## 2. Firebase project
-1. Create a Firebase project without enabling billing if the Spark plan is sufficient.
-2. Enable Email/Password Authentication.
-3. Create Firestore.
-4. Deploy firestore.rules and firestore.indexes.json.
-5. Create the first administrator in Authentication.
-6. Create a school document and membership as described in README.
-7. Configure web app values and school ID in app settings, connect, and sign in.
-8. Test a read and controlled write with non-production test records.
+1. Create a Firebase project (Spark free tier is sufficient for core features).
+2. Enable **Email/Password** Authentication.
+3. Create Cloud Firestore.
+4. Validate and deploy rules and indexes:
+   ```bash
+   npm run test:rules
+   firebase deploy --only firestore:rules,firestore:indexes
+   ```
+5. Create `platformOwners/{your-uid}` in Firestore for the platform owner account.
 
-## 3. Drive integration
-Deploy google-apps-script/Code.gs as a Web App. Configure Script Properties and authorised Drive scopes. Set the deployed HTTPS /exec URL in app settings. Test with a non-sensitive file and verify authorisation checks.
+## 3. Centralized Google Drive gateway (`google-apps-script/Code.gs`)
+1. Open [script.google.com](https://script.google.com) under the platform owner's Google account and paste `google-apps-script/Code.gs`, `BackupScheduler.gs`, and `appsscript.json`.
+2. Set Script Properties: `ROOT_FOLDER_ID`, `FIREBASE_WEB_API_KEY`, `FIREBASE_PROJECT_ID` (and optional `QR_HMAC_SECRET`, `MAX_UPLOAD_MB`).
+3. Authorize Drive scopes once and deploy as a **Web App** (*Execute as: Me*, *Who has access: Anyone*).
+4. Copy the HTTPS `/exec` URL into `window.SS_CONFIG.driveUploadUrl` in `firebase-config.js`.
+5. Test an upload, preview, download, and delete inside the app's **Documents** view; verify the file appears under `SCHOOLS/{schoolId}/...` in Drive without prompting the user for Google sign-in.
 
-## 4. PWA
-Deploy on HTTPS. Test install and offline behaviour on target browsers and devices.
-
-## 5. Before production
-Run Firebase Emulator tests, test upload endpoint security, configure monitoring and backup restore drills, verify privacy notices, and use synthetic student records until sign-off. Do not enable public registration or reseller sales until provisioning, licensing, payment, support and recovery workflows are implemented.
+## 4. PWA & Browser Verification
+1. Verify HTTPS loading, `manifest.webmanifest`, and `sw.js` cache registration.
+2. Run `npm test` and browser verification before enabling public registration or reseller sign-ups.

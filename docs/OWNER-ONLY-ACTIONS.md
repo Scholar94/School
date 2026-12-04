@@ -1,9 +1,9 @@
 # Actions only the software owner can perform
 1. Create a Firebase project; enable Email/Password auth and email templates (Spark plan is sufficient for the core app).
 2. Create `platformOwners/{your-uid}` in the Firestore console.
-3. Deploy rules and indexes; run `npm run test:rules` first (needs Java + Firebase emulator).
-4. Create the Apps Script project, set Script Properties (`ROOT_FOLDER_ID`, `FIREBASE_WEB_API_KEY`, `FIREBASE_PROJECT_ID`, optional quota keys), authorise Drive scopes once, deploy as Web App (Execute as: Me).
-5. Generate and store the QR signing secret in Script Properties (never in browser code).
-6. Create the daily backup trigger (`BackupScheduler.gs`). Managed Firestore exports need Google Cloud billing; the JSON scheduler is a lower-assurance alternative.
-7. Choose and contract any payment gateway, email, SMS or WhatsApp provider (optional; may incur charges).
-8. Host over HTTPS (GitHub Pages or similar) so PWA install works.
+3. Validate rules (`npm run test:rules`, needs Java + Firebase Emulator) and deploy `firestore.rules` + `firestore.indexes.json`.
+4. Deploy `google-apps-script/Code.gs` as an Apps Script Web App (*Execute as: Me*, *Anyone*), set Script Properties (`ROOT_FOLDER_ID`, `FIREBASE_WEB_API_KEY`, `FIREBASE_PROJECT_ID`, optional quota keys), authorize Drive scopes once, and set the resulting `/exec` URL as `driveUploadUrl` in `firebase-config.js`.
+5. Optionally configure `QR_HMAC_SECRET` in Script Properties (never in browser code).
+6. Set up the daily backup trigger (`BackupScheduler.gs`). Managed Firestore exports need Google Cloud billing.
+7. Contract any optional external payment gateway, SMS, WhatsApp, email, or third-party AI API if desired.
+8. Serve over HTTPS so PWA installation works on desktop and mobile devices.

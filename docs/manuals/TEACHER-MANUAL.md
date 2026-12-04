@@ -1,8 +1,8 @@
 # Teacher manual
-- **Dashboard**: today's lessons from the timetable and new notices.
-- **Score entry**: choose class and subject; enter scores per component (validated against maximum marks). Totals and grades are calculated automatically. You cannot edit published (locked) results; ask the principal to reopen.
-- **Lesson notes**: fill all required fields, save drafts, submit for approval. A reviewer can approve, reject or request changes (with a reason). Approved notes are visible to the class and printable.
-- **Homework**: publish assignments, mark submissions (score within maximum, feedback), return work for correction, publish a model answer.
-- **Remarks**: pick a template or write your own, add detailed remarks; the principal approves before families see them.
-- **CBT & questions**: create MCQ, true/false, fill-in, short answer and essay questions (or upload CSV). A reviewer approves questions. Build an exam from approved questions, publish it, then use Marking to auto-mark objective answers, enter essay marks, and publish results. Tab-switch counts are shown; browsers cannot see activity outside the exam tab.
-- **Documents**: upload PDF/Word/Excel/PowerPoint/images through the school gateway (no Google sign-in).
+- **Dashboard**: shows assigned class counts, pending lesson note drafts, CBT exams, today's lessons, and unread notices.
+- **Score entry**: select your allocated class & subject, enter component scores or import from CSV, and save (queues offline in IndexedDB if disconnected). Locked results cannot be edited until reopened by the principal.
+- **Lesson notes**: complete the structured fields, optionally use **Draft outline** (requires your review before saving/submitting), attach supporting PDF/Slides/Docs to Google Drive via drag-and-drop, view full revision history, print, and submit for approval.
+- **Homework**: publish assignments with optional Drive worksheet attachments, view/download student Drive submissions, grade within max marks, return work for correction, and publish model answers.
+- **Remarks**: pick templates or insert an editable draft comment, add behavioural ratings & detailed comments, and save for principal approval.
+- **CBT & questions**: create, edit, delete, search, and filter questions (including matching & Drive diagram uploads); mark exams as regular or practice quizzes; attach Drive exam reference materials; view student answers inside Marking, record manual essay marks, view exam analytics, and publish results.
+- **Timetable, Notices & Documents**: view class or teacher timetables, reply to parent messages in **Notices**, and upload/preview/edit files in **Documents** without signing in to Google.

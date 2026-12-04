@@ -4,6 +4,10 @@
   "type": "module",
   "private": true,
   "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "node --check server.js",
+    "lint": "node --check server.js",
     "test": "node --test tests/*.test.js",
     "test:rules": "firebase emulators:exec --only firestore --project scholarsuite-rules \"node --test tests/rules/rules.test.mjs\"",
     "test:e2e": "python3 tests/e2e/run.py",
@@ -13,5 +17,8 @@
     "@firebase/rules-unit-testing": "^3.0.4",
     "firebase": "^10.14.1",
     "firebase-tools": "^13.29.1"
+  },
+  "dependencies": {
+    "express": "^5.3.0"
   }
 }

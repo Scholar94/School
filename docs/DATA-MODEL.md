@@ -1,24 +1,25 @@
 # Firestore data model
 
-All school data lives under `schools/{schoolId}/…` and every document carries `tenantId == schoolId` (enforced by `firestore.rules`).
-Money is stored as integers in minor units (`amountMinor`, `netMinor`). Timestamps used for critical decisions are server-set.
+All school data lives under `schools/{schoolId}/...` and every tenant document carries `tenantId == schoolId` (enforced by `firestore.rules`).
+Money values are integer minor units (`amountMinor`, `netMinor`, `fineMinor`).
 
 | Path | Purpose | Written by |
 |---|---|---|
-| `platformOwners/{uid}` | Marks platform owners (created manually in the console) | Owner only (console) |
-| `platform/**`, `resellers/{id}`, `platformAudit/{id}` | Owner/reseller control data; audit is append-only | Platform owner |
-| `schools/{id}` | Profile, branding, status, subscription, resellerId | Admin (profile fields only); owner (status/subscription) |
-| `…/members/{uid}` | role, active, assignedClasses, permissions | School admin |
-| `…/sessions, classes, subjects, departments, assignments, timetable, events, feeStructures, roles, gradingScales` | Configuration | School admin |
-| `…/students, teachers, parents, parentInvites` | People records (students are archived, never deleted) | School admin |
-| `…/lessonNotes` | 18-field notes; status draft→submitted→approved/rejected/revision-requested; revisions[] | Author / reviewers |
-| `…/scores` | Assessment scores with `locked`, `history[]` | Assigned teacher while unlocked; principal reopens |
-| `…/remarks, homework, submissions` | Feedback and assignments | Teacher / student |
-| `…/questions, exams, attempts` | CBT. Students cannot read questions; attempts accept only answers/events/submittedAt | Teacher / student |
-| `…/attendance` | Per student per day, QR or manual | Assigned teacher / receptionist |
-| `…/bills, payments, expenses` | Finance. Payments are append-only | Finance roles |
-| `…/books, loans` | Library | Librarian |
-| `…/notifications, files, auditLogs` | Communication, Drive metadata (incl. sha256), append-only audit | Members per rules |
-| `…/backups, restoreJobs` | Backup index (server-written); restores need two people | Server / admins |
+| `platformOwners/{uid}` | Marks platform owners (created manually in console) | Owner only (console) |
+| `platform/config`, `resellers/{id}`, `resellerSales/{id}`, `announcements/{id}`, `platformAudit/{id}` | Platform configuration, resellers, sales, announcements, audit trail | Platform owner |
+| `supportRequests/{id}` | School admin support tickets & owner resolution | School members / Owner |
+| `schools/{id}` | School profile (`logoFileId`, `branding.primary/secondary`, `policies`, `assessmentScheme`), status, subscription, resellerId | Admin (profile only); Owner (status/subscription/direct create) |
+| `.../members/{uid}` | `role`, `customRole`, `active`, `assignedClasses`, `linkedStudentIds`, `lastInviteCode` | School admin; parent/student claiming `parentInvites` |
+| `.../sessions, classes, subjects, departments, assignments, timetable, events, feeStructures, roles, gradingScales` | Academic structure & schedules | School admin |
+| `.../students, teachers, parents, invites, parentInvites` | People directories (`photoFileId` / `photoUrl`), single-use join & parent link codes (students archived, never deleted) | School admin; invite claimant |
+| `.../lessonNotes` | 18-field notes, optional Drive `attachmentFileId`, workflow status, `reviews[]`, `revisions[]` | Author / reviewers |
+| `.../scores` | Assessment scores (`scores`, `total`, `percent`, `grade`, `locked`, `history[]`) | Assigned teacher while unlocked; principal/admin lock & reopen |
+| `.../remarks, homework, modelAnswers, submissions` | Remarks + traits ratings; homework + Drive attachments; student submissions (`attachmentFileId`) | Teacher / student |
+| `.../questions, exams, exams/{id}/paper/main, examKeys, attempts, attemptResults` | CBT (`imageFileId`, `materialFileId`, `isPractice`). Answer keys isolated in `examKeys` | Teacher / student |
+| `.../attendance, qrIds, visitors` | Daily class/staff registers, QR scans, visitor log | Teacher / receptionist / admin |
+| `.../bills, payments, expenses` | Finance (`instalments`, append-only verified payments, expenses) | Finance roles |
+| `.../books, copies, loans` | Library catalog & loans (`borrowerUid` links loans to portals) | Librarian |
+| `.../notifications, parentMessages, files, auditLogs` | Notices, parent-school threads, Drive metadata (`sha256`, `folderPath`, `storage`), append-only audit | Members per rules |
+| `.../backups, restoreJobs` | Scheduled backup metadata; two-person merge restore jobs | Server / admins |
 
-Indexes: `firestore.indexes.json` (18 composite indexes). Deploy with `firebase deploy --only firestore:rules,firestore:indexes`.
+Indexes: `firestore.indexes.json`. Deploy with `firebase deploy --only firestore:rules,firestore:indexes`.

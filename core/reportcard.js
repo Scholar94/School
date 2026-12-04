@@ -13,8 +13,16 @@ export const TRAITS = ['punctuality', 'neatness', 'honesty', 'leadership', 'team
 /** c: {classTeacher, principal, photoUrl, ratings:{trait:1-5}, attendance:{present,total}, promotion, subjectNames, subjectRemarks, gradeKey:[{min,grade,remark}], term, session} */
 export function reportCardHTML(school, row, c = {}) {
   const e = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])), names = c.subjectNames || {}, sr = c.subjectRemarks || {};
-  const photo = c.photoUrl && /^https:\/\//.test(c.photoUrl) ? `<img class="photo" src="${e(c.photoUrl)}" alt="Student photograph" width="90" height="110" style="float:right;object-fit:cover;border:1px solid #999">` : '<div class="photo" style="float:right;width:90px;height:110px;border:1px solid #999;text-align:center;font-size:11px;line-height:110px">Photo</div>';
-  const logo = school.logoUrl && /^https:\/\//.test(school.logoUrl) ? `<img src="${e(school.logoUrl)}" alt="School logo" height="48" style="vertical-align:middle;margin-right:8px">` : '';
+  const safeSrc = (src, httpsOnly) => {
+    if (!src) return '';
+    if (/^https:\/\//.test(src)) return src;
+    if (!httpsOnly && /^(blob:|data:image\/(png|jpeg|jpg);base64,)/.test(src)) return src;
+    return '';
+  };
+  const pUrl = safeSrc(c.photoSrc, false) || safeSrc(c.photoUrl, true);
+  const lUrl = safeSrc(c.logoSrc, false) || safeSrc(school.logoUrl, true);
+  const photo = pUrl ? `<img class="photo" src="${e(pUrl)}" alt="Student photograph" width="90" height="110" style="float:right;object-fit:cover;border:1px solid #999">` : '<div class="photo" style="float:right;width:90px;height:110px;border:1px solid #999;text-align:center;font-size:11px;line-height:110px">Photo</div>';
+  const logo = lUrl ? `<img src="${e(lUrl)}" alt="School logo" height="48" style="vertical-align:middle;margin-right:8px">` : '';
   const att = c.attendance && c.attendance.total ? `${c.attendance.present} / ${c.attendance.total} days (${Math.round(c.attendance.present / c.attendance.total * 1000) / 10}%)` : 'Not recorded';
   const ratings = c.ratings && Object.keys(c.ratings).length ? `<h3>Behavioural and skills assessment (1 = poor, 5 = excellent)</h3><table>${TRAITS.filter(t => c.ratings[t]).map(t => `<tr><th>${e(t)}</th><td>${e(c.ratings[t])}</td></tr>`).join('')}</table>` : '';
   const key = c.gradeKey ? `<p style="font-size:11px">Grade key: ${c.gradeKey.map(g => `${e(g.grade)} ≥ ${e(g.min)}%`).join(' · ')}</p>` : '';

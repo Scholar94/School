@@ -176,3 +176,43 @@ test('report card: photo and logo only over https, ratings/attendance/promotion/
   assert.ok(!html.includes('<script>') && !html.includes('<b>') && html.includes('Ann &lt;i&gt;'));
   assert.ok(rcHTML({ name: 'S' }, row, {}).includes('class="photo"'));
 });
+
+test('report card: photoSrc and logoSrc accept protected blob/base64 images while rejecting unsafe URIs', () => {
+  const row = { student: { id: 's', name: 'Ann' }, position: 1, outOf: 1, average: 80, subjects: [] };
+  const html = rcHTML({ name: 'S' }, row, {
+    photoSrc: 'blob:https://app.example/1234',
+    logoSrc: 'data:image/png;base64,iVBORw0KGgo='
+  });
+  assert.ok(html.includes('src="blob:https://app.example/1234"'));
+  assert.ok(html.includes('src="data:image/png;base64,iVBORw0KGgo="'));
+  const bad = rcHTML({ name: 'S' }, row, { photoSrc: 'javascript:alert(1)', logoSrc: 'http://insecure/l.png' });
+  assert.ok(!bad.includes('javascript:') && !bad.includes('http://insecure'));
+});
+
+import { timetableConflicts } from '../core/school.js';
+test('timetable: teacherUid clashes only when matching, never when different teachers', () => {
+  const entries = [{ day: 1, start: 480, end: 520, classId: 'jss-1', teacherUid: 't1', room: 'R1' }];
+  assert.deepEqual(
+    timetableConflicts(entries, { day: 1, start: 490, end: 530, classId: 'jss-2', teacherUid: 't2', room: 'R2' }),
+    []
+  );
+  assert.deepEqual(
+    timetableConflicts(entries, { day: 1, start: 490, end: 530, classId: 'jss-2', teacherUid: 't1', room: 'R2' }),
+    ['Teacher is already teaching at that time']
+  );
+});
+
+import { resolveDriveFolderSegments, canAccessFile } from '../core/storage.js';
+test('storage: Drive folder hierarchy and all audience check', () => {
+  assert.deepEqual(
+    resolveDriveFolderSegments({ schoolId: 'greenfield', session: '2026/2027', term: 'Term 1', className: 'JSS 1', subject: 'Maths', category: 'lesson-note' }),
+    ['SCHOOLS', 'greenfield', 'ACADEMIC SESSIONS', '2026_2027', 'Term 1', 'LESSON NOTES', 'JSS 1', 'Maths']
+  );
+  assert.deepEqual(
+    resolveDriveFolderSegments({ schoolId: 'greenfield', category: 'school-logo' }),
+    ['SCHOOLS', 'greenfield', 'SCHOOL PROFILE']
+  );
+  assert.equal(canAccessFile({ tenantId: 'A', ownerUid: 'u1', audience: ['all'] }, { uid: 'u2', tenantId: 'A', role: 'student' }, can), true);
+  assert.equal(canAccessFile({ tenantId: 'B', ownerUid: 'u1', audience: ['all'] }, { uid: 'u2', tenantId: 'A', role: 'student' }, can), false);
+});
+

@@ -37,8 +37,10 @@ export function teacherScope(assign, teacherId) { const m = assign.filter(a => a
 // Timetable: entry {day, start, end (minutes), classId, teacherId, room}
 export function timetableConflicts(entries, e) {
   const clash = x => x.day === e.day && x.start < e.end && e.start < x.end;
+  const tid = o => o.teacherId || o.teacherUid || '';
+  const etid = tid(e);
   const out = []; for (const x of entries.filter(clash)) {
-    if (x.teacherId === e.teacherId) out.push('Teacher is already teaching at that time');
+    if (etid && tid(x) === etid) out.push('Teacher is already teaching at that time');
     if (x.classId === e.classId) out.push('Class already has a lesson at that time');
     if (e.room && x.room === e.room) out.push('Room is already booked');
   } return [...new Set(out)];

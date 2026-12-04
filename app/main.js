@@ -11,6 +11,7 @@ import './views3.js';
 import './views4.js';
 import './views5.js';
 import { flush } from './offline.js';
+import { resolveProtectedImages, clearBlobCache } from './upload.js';
 
 const root = document.querySelector('#root');
 export const memberForCan = () => S.isOwner ? { role: 'platformOwner', active: true, uid: S.user.uid } : (S.reseller && !S.school) ? { role: 'reseller', active: true, uid: S.user.uid } : S.member && { ...S.member, role: S.member.customRole && S.customRoles?.[S.member.customRole] ? S.member.customRole : S.member.role, tenantId: S.school?.id, uid: S.user?.uid };
@@ -30,6 +31,7 @@ function authView(mode = 'login', note = '', kind = 'err') {
 const val = (form, n) => form.elements[n].value.trim();
 
 async function loadProfile() {
+  clearBlobCache();
   const u = S.api.current(); S.user = u;
   S.isOwner = !!(await S.api.get('platformOwners/' + u.uid));
   const us = S.isOwner ? null : await S.api.get('userSchools/' + u.uid);
@@ -41,7 +43,12 @@ async function loadProfile() {
   }
   applyBranding(); render(); flush(S.api);
 }
-export function applyBranding() { const b = S.school?.branding; if (b?.primary && /^#[0-9a-f]{6}$/i.test(b.primary)) document.documentElement.style.setProperty('--navy', b.primary); try { const t = localStorage.getItem('ss-theme'); if (t) document.documentElement.dataset.theme = t; } catch { /* storage unavailable */ } }
+export function applyBranding() {
+  const b = S.school?.branding;
+  if (b?.primary && /^#[0-9a-f]{6}$/i.test(b.primary)) document.documentElement.style.setProperty('--navy', b.primary);
+  if (b?.secondary && /^#[0-9a-f]{6}$/i.test(b.secondary)) document.documentElement.style.setProperty('--navy2', b.secondary);
+  try { const t = localStorage.getItem('ss-theme'); if (t) document.documentElement.dataset.theme = t; } catch { /* storage unavailable */ }
+}
 function onboarding(note = '') {
   root.innerHTML = authShell(`<h1>Welcome</h1><p class="lead">Signed in as ${esc(S.user.email)}. Your account is not linked to a school yet.</p>${msg(note)}
   <h2 style="font-size:15px">Join with an invitation</h2><form data-form="join" novalidate>${field('School ID', 'schoolId')}${field('Invitation code', 'code')}<button class="btn primary" type="submit">Join school</button></form>
@@ -57,22 +64,32 @@ export function render() {
   if (!S.isOwner && S.school && S.school.status !== 'active') return pending();
   const items = NAV.filter(navAllowed), route = currentRoute(), cur = items.find(n => n.id === route) || items[0];
   const st = subState(), role = S.isOwner ? 'Platform owner' : S.member ? (S.member.customRole && S.customRoles?.[S.member.customRole] ? S.member.customRole : S.member.role) : 'Reseller';
-  root.innerHTML = `<a class="skip" href="#content">Skip to content</a><div class="app-shell"><aside class="sidebar" aria-label="Main"><div class="brand"><div class="brand-mark">S</div><div><strong>ScholarSuite</strong><span class="sub">${esc(S.school?.name || (S.reseller ? S.reseller.businessName : 'Platform'))}</span></div></div><nav>${items.map(n => `<a class="nav-item ${n.id === cur.id ? 'active' : ''}" href="#/${n.id}" ${n.id === cur.id ? 'aria-current="page"' : ''}>${esc(n.label)}</a>`).join('')}</nav><div class="sidebar-bottom"><button class="btn ghost" data-act="theme" type="button">Toggle theme</button></div></aside><div class="main-area"><header class="topbar"><button class="mobile-menu icon-btn" data-act="menu" type="button" aria-label="Open menu">☰</button><div class="top-actions"><span class="role-tag">${esc(role)}</span><span class="sub">${esc(S.user.email)}</span><button class="btn" data-act="logout" type="button">Sign out</button></div></header><main class="content" id="content" tabindex="-1">${st === 'grace' ? '<div class="banner">Subscription is in its grace period. Renew to keep adding records.</div>' : ''}${st === 'expired' || st === 'suspended' ? `<div class="banner">Subscription ${st}. The school is read-only.</div>` : ''}<div id="view"><div class="loading">Loading…</div></div></main></div></div>`;
+  const brandLogo = S.school?.logoFileId
+    ? `<img class="brand-logo" data-drive-img="${esc(S.school.logoFileId)}" alt="${esc(S.school.name)} logo" hidden>`
+    : S.school?.logoUrl && /^https:\/\//.test(S.school.logoUrl)
+      ? `<img class="brand-logo" src="${esc(S.school.logoUrl)}" alt="${esc(S.school.name)} logo">`
+      : `<div class="brand-mark">S</div>`;
+  root.innerHTML = `<a class="skip" href="#content">Skip to content</a><div class="app-shell"><aside class="sidebar" aria-label="Main"><div class="brand">${brandLogo}<div><strong>ScholarSuite</strong><span class="sub">${esc(S.school?.name || (S.reseller ? S.reseller.businessName : 'Platform'))}</span></div></div><nav>${items.map(n => `<a class="nav-item ${n.id === cur.id ? 'active' : ''}" href="#/${n.id}" ${n.id === cur.id ? 'aria-current="page"' : ''}>${esc(n.label)}</a>`).join('')}</nav><div class="sidebar-bottom"><button class="btn ghost" data-act="theme" type="button">Toggle theme</button></div></aside><div class="main-area"><header class="topbar"><button class="mobile-menu icon-btn" data-act="menu" type="button" aria-label="Open menu">☰</button><div class="top-actions"><span class="role-tag">${esc(role)}</span><span class="sub">${esc(S.user.email)}</span><button class="btn" data-act="logout" type="button">Sign out</button></div></header><main class="content" id="content" tabindex="-1">${st === 'grace' ? '<div class="banner">Subscription is in its grace period. Renew to keep adding records.</div>' : ''}${st === 'expired' || st === 'suspended' ? `<div class="banner">Subscription ${st}. The school is read-only.</div>` : ''}<div id="view"><div class="loading">Loading…</div></div></main></div></div>`;
+  resolveProtectedImages(root);
   runView(cur.id);
 }
 async function runView(id) {
   const el = document.querySelector('#view');
-  try { el.innerHTML = await VIEWS[id](); document.querySelector('#content').focus({ preventScroll: true }); }
-  catch (e) { el.innerHTML = `<div class="err" role="alert">${esc(e.message || 'Something went wrong.')} <button class="btn" data-act="retry" type="button">Retry</button></div>`; }
+  try {
+    el.innerHTML = await VIEWS[id]();
+    document.querySelector('#content').focus({ preventScroll: true });
+    resolveProtectedImages(el);
+  } catch (e) { el.innerHTML = `<div class="err" role="alert">${esc(e.message || 'Something went wrong.')} <button class="btn" data-act="retry" type="button">Retry</button></div>`; }
 }
 export const refresh = () => runView(currentRoute() in VIEWS ? currentRoute() : 'dashboard');
 
 const run = async (fn, btn) => { if (btn) btn.disabled = true; try { await fn(); } catch (e) { toast(e.message || 'Something went wrong.', 'err'); } finally { if (btn) btn.disabled = false; } };
 document.addEventListener('click', e => {
+  if (e.target.closest('.sidebar nav a')) document.querySelector('.sidebar')?.classList.remove('open');
   const el = e.target.closest('[data-act]'); if (!el) return; const a = el.dataset.act;
   if (a.startsWith('auth-')) { e.preventDefault(); return authView(a.slice(5)); }
   const core = {
-    logout: () => { S.api.logout(); Object.assign(S, { user: null, member: null, school: null, isOwner: false, reseller: null }); location.hash = ''; authView('login'); },
+    logout: () => { clearBlobCache(); S.api.logout(); Object.assign(S, { user: null, member: null, school: null, isOwner: false, reseller: null }); location.hash = ''; authView('login'); },
     theme: () => { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('ss-theme', r.dataset.theme); } catch { /* ignore */ } },
     menu: () => document.querySelector('.sidebar').classList.toggle('open'),
     retry: refresh,

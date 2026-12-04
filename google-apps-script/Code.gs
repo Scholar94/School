@@ -1,12 +1,28 @@
 /**
- * ScholarSuite Drive gateway v2: Firebase-authenticated, tenant-scoped, quota-aware uploads.
+ * ScholarSuite Drive gateway v3: Firebase-authenticated, tenant-scoped, quota-aware uploads.
  * Deploy as a Web App, "Execute as: Me", access "Anyone" (the Firebase ID token is the credential).
  * Script Properties: ROOT_FOLDER_ID, FIREBASE_WEB_API_KEY, FIREBASE_PROJECT_ID.
  * Optional: MAX_UPLOAD_MB (default 4, hard cap 20), DEFAULT_SCHOOL_QUOTA_MB (default 500), QUOTA_MB_<schoolId>.
  * Quotas: Apps Script has daily URL-fetch, runtime and Drive-write limits that differ by account type. Check Google's current quota page.
  */
-var UPLOAD_ROLES_ = ['schoolAdmin','principal','vicePrincipal','headOfDepartment','classTeacher','subjectTeacher','examOfficer','librarian'];
-var ALLOWED_ = {pdf:'application/pdf',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',ppt:'application/vnd.ms-powerpoint',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png'};
+var UPLOAD_ROLES_ = [
+  'schoolAdmin', 'principal', 'vicePrincipal', 'headOfDepartment',
+  'classTeacher', 'subjectTeacher', 'examOfficer', 'librarian',
+  'bursar', 'accountant', 'receptionist'
+];
+var ALLOWED_ = {
+  pdf: 'application/pdf',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ppt: 'application/vnd.powerpoint',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png'
+};
+
 function doPost(e) {
   var lock = LockService.getScriptLock(), locked = false;
   try {
@@ -17,61 +33,145 @@ function doPost(e) {
     var schoolId = cleanId_(body.schoolId, 'schoolId');
     var m = verifyMembership_(schoolId, user.localId, body.idToken);
     if (!m.active) throw new Error('School membership is inactive');
-    if (body.action === 'download' || body.action === 'delete') return json_(handleFileAction_(body, schoolId));
-    if (UPLOAD_ROLES_.indexOf(m.role) < 0 && m.permissions.uploadFiles !== true) throw new Error('Your school role does not have upload permission');
+    if (body.action === 'download' || body.action === 'delete') {
+      return json_(handleFileAction_(body, schoolId));
+    }
+
+    var category = String(body.category || 'other');
+    var studentSubmissionOk = m.role === 'student' && category === 'submission';
+    if (UPLOAD_ROLES_.indexOf(m.role) < 0 && !studentSubmissionOk && m.permissions.uploadFiles !== true) {
+      throw new Error('Your school role does not have upload permission');
+    }
+
     var props = PropertiesService.getScriptProperties();
-    var rootId = props.getProperty('ROOT_FOLDER_ID'); if (!rootId) throw new Error('Drive root folder is not configured');
+    var rootId = props.getProperty('ROOT_FOLDER_ID');
+    if (!rootId) throw new Error('Drive root folder is not configured');
     var maxMB = Math.min(Number(props.getProperty('MAX_UPLOAD_MB')) || 4, 20);
     var name = String(body.name || 'upload').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 150);
     var ext = (name.split('.').pop() || '').toLowerCase();
     if (!ALLOWED_[ext]) throw new Error('File type is not allowed');
     var mime = ALLOWED_[ext];
-    if (body.mimeType && body.mimeType !== mime && !(ext === 'jpg' && body.mimeType === 'image/jpeg')) throw new Error('File content type does not match its extension');
+    if (body.mimeType && body.mimeType !== mime && !(ext === 'jpg' && body.mimeType === 'image/jpeg')) {
+      throw new Error('File content type does not match its extension');
+    }
+
     var encoded = String(body.base64 || '');
     if (!encoded) throw new Error('File is missing');
     if (encoded.length > maxMB * 1024 * 1024 * 1.4) throw new Error('File exceeds the ' + maxMB + ' MB upload limit');
     var bytes = Utilities.base64Decode(encoded);
     if (bytes.length > maxMB * 1024 * 1024) throw new Error('File exceeds the ' + maxMB + ' MB upload limit');
-    var hash = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, bytes).map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
-    if (body.sha256 && String(body.sha256).toLowerCase() !== hash) throw new Error('File integrity check failed; retry the upload');
+
+    var hash = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, bytes)
+      .map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); })
+      .join('');
+    if (body.sha256 && String(body.sha256).toLowerCase() !== hash) {
+      throw new Error('File integrity check failed; retry the upload');
+    }
+
     var quotaBytes = (Number(props.getProperty('QUOTA_MB_' + schoolId)) || Number(props.getProperty('DEFAULT_SCHOOL_QUOTA_MB')) || 500) * 1024 * 1024;
     var used = Number(props.getProperty('USAGE_' + schoolId)) || 0;
     if (used + bytes.length > quotaBytes) throw new Error('School storage quota exceeded');
-    var path = [schoolId, body.session, body.term, body.className, body.subject, user.localId, body.category || 'documents'];
+
+    var segments = buildFolderSegments_(schoolId, user.localId, body);
     var folder = DriveApp.getFolderById(rootId);
-    path.forEach(function (p, i) { folder = getOrCreateFolder_(folder, i === 0 ? schoolId : safeFolderName_(p || 'general')); });
+    segments.forEach(function (seg, idx) {
+      folder = getOrCreateFolder_(folder, idx <= 1 ? seg : safeFolderName_(seg));
+    });
+
     var file = folder.createFile(Utilities.newBlob(bytes, mime, name));
-    file.setDescription('ScholarSuite | school=' + schoolId + ' | uploader=' + user.localId + ' | sha256=' + hash);
+    file.setDescription('ScholarSuite | school=' + schoolId + ' | category=' + safeFolderName_(category) + ' | uploader=' + user.localId + ' | sha256=' + hash);
     props.setProperty('USAGE_' + schoolId, String(used + bytes.length));
-    return json_({ok:true,fileId:file.getId(),name:file.getName(),mimeType:mime,size:bytes.length,sha256:hash,createdAt:file.getDateCreated().toISOString(),schoolId:schoolId,uploaderUid:user.localId,usedBytes:used + bytes.length,quotaBytes:quotaBytes});
-  } catch (err) { return json_({ok:false,error:String(err && err.message || err)}); }
-  finally { if (locked) { try { lock.releaseLock(); } catch (ignored) {} } }
+
+    return json_({
+      ok: true,
+      fileId: file.getId(),
+      folderId: folder.getId(),
+      folderPath: segments.join('/'),
+      name: file.getName(),
+      mimeType: mime,
+      size: bytes.length,
+      sha256: hash,
+      createdAt: file.getDateCreated().toISOString(),
+      schoolId: schoolId,
+      uploaderUid: user.localId,
+      usedBytes: used + bytes.length,
+      quotaBytes: quotaBytes
+    });
+  } catch (err) {
+    return json_({ ok: false, error: String(err && err.message || err) });
+  } finally {
+    if (locked) { try { lock.releaseLock(); } catch (ignored) {} }
+  }
 }
+
+function buildFolderSegments_(schoolId, uid, body) {
+  var cat = String(body.category || 'other');
+  var session = safeFolderName_(body.session || 'Unassigned Session');
+  var term = safeFolderName_(body.term || 'General Term');
+  var cls = safeFolderName_(body.className || 'All Classes');
+  var sub = safeFolderName_(body.subject || 'General Subject');
+  if (cat === 'school-logo' || cat === 'school-profile') return ['SCHOOLS', schoolId, 'SCHOOL PROFILE'];
+  if (cat === 'student-photo') return ['SCHOOLS', schoolId, 'STUDENTS', safeFolderName_(body.studentId || uid)];
+  if (cat === 'teacher-photo') return ['SCHOOLS', schoolId, 'TEACHERS', safeFolderName_(body.teacherUid || uid)];
+  if (cat === 'lesson-note') return ['SCHOOLS', schoolId, 'ACADEMIC SESSIONS', session, term, 'LESSON NOTES', cls, sub];
+  if (cat === 'homework') return ['SCHOOLS', schoolId, 'ACADEMIC SESSIONS', session, term, 'ASSIGNMENTS', cls, sub];
+  if (cat === 'submission') return ['SCHOOLS', schoolId, 'ACADEMIC SESSIONS', session, term, 'STUDENT SUBMISSIONS', cls, sub, safeFolderName_(body.studentId || uid)];
+  if (cat === 'exam-material') return ['SCHOOLS', schoolId, 'ACADEMIC SESSIONS', session, term, 'EXAMINATIONS', cls, sub];
+  if (cat === 'question-image') return ['SCHOOLS', schoolId, 'QUESTION BANK', sub];
+  if (cat === 'result-doc') return ['SCHOOLS', schoolId, 'RESULTS', session, term, cls];
+  if (cat === 'financial') return ['SCHOOLS', schoolId, 'FINANCIAL DOCUMENTS', session, term];
+  if (cat === 'certificate') return ['SCHOOLS', schoolId, 'CERTIFICATES'];
+  return ['SCHOOLS', schoolId, 'OTHER DOCUMENTS', safeFolderName_(cat)];
+}
+
 function verifyFirebaseToken_(idToken) {
   if (!idToken) throw new Error('Firebase ID token required');
   var apiKey = PropertiesService.getScriptProperties().getProperty('FIREBASE_WEB_API_KEY');
   if (!apiKey) throw new Error('FIREBASE_WEB_API_KEY is not configured');
-  var response = UrlFetchApp.fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + encodeURIComponent(apiKey), {method:'post',contentType:'application/json',payload:JSON.stringify({idToken:idToken}),muteHttpExceptions:true});
+  var response = UrlFetchApp.fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + encodeURIComponent(apiKey), {
+    method: 'post', contentType: 'application/json', payload: JSON.stringify({ idToken: idToken }), muteHttpExceptions: true
+  });
   if (response.getResponseCode() !== 200) throw new Error('Firebase token verification failed');
   var data = JSON.parse(response.getContentText());
   if (!data.users || !data.users.length || data.users[0].disabled) throw new Error('Firebase user is unavailable');
   return data.users[0];
 }
+
 function verifyMembership_(schoolId, uid, idToken) {
   var projectId = PropertiesService.getScriptProperties().getProperty('FIREBASE_PROJECT_ID');
   if (!projectId) throw new Error('FIREBASE_PROJECT_ID is not configured');
   var url = 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(projectId) + '/databases/(default)/documents/schools/' + encodeURIComponent(schoolId) + '/members/' + encodeURIComponent(uid);
-  var response = UrlFetchApp.fetch(url,{method:'get',headers:{Authorization:'Bearer ' + idToken},muteHttpExceptions:true});
+  var response = UrlFetchApp.fetch(url, { method: 'get', headers: { Authorization: 'Bearer ' + idToken }, muteHttpExceptions: true });
   if (response.getResponseCode() !== 200) throw new Error('No active membership found for this school');
   var f = (JSON.parse(response.getContentText()).fields || {});
   var permissions = {};
-  if (f.permissions && f.permissions.mapValue && f.permissions.mapValue.fields) Object.keys(f.permissions.mapValue.fields).forEach(function(k){permissions[k]=f.permissions.mapValue.fields[k].booleanValue===true;});
-  return {active:!!(f.active && f.active.booleanValue === true),role:f.role && f.role.stringValue || '',permissions:permissions};
+  if (f.permissions && f.permissions.mapValue && f.permissions.mapValue.fields) {
+    Object.keys(f.permissions.mapValue.fields).forEach(function (k) {
+      permissions[k] = f.permissions.mapValue.fields[k].booleanValue === true;
+    });
+  }
+  return {
+    active: !!(f.active && f.active.booleanValue === true),
+    role: f.role && f.role.stringValue || '',
+    permissions: permissions
+  };
 }
-function getOrCreateFolder_(parent,name){var found=parent.getFoldersByName(name);return found.hasNext()?found.next():parent.createFolder(name);}
-function cleanId_(value,label){var v=String(value||'');if(!/^[A-Za-z0-9_-]{3,80}$/.test(v))throw new Error('Invalid '+label);return v;}
-function safeFolderName_(value){return String(value||'General').replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_').slice(0,80)||'General';}
-function json_(obj){return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);}
+
+function getOrCreateFolder_(parent, name) {
+  var found = parent.getFoldersByName(name);
+  return found.hasNext() ? found.next() : parent.createFolder(name);
+}
+function cleanId_(value, label) {
+  var v = String(value || '');
+  if (!/^[A-Za-z0-9_-]{3,80}$/.test(v)) throw new Error('Invalid ' + label);
+  return v;
+}
+function safeFolderName_(value) {
+  return String(value || 'General').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 80) || 'General';
+}
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
 
 /**
  * Download/delete use the CALLER's Firebase ID token against Firestore, so Firestore security rules (not this script) decide

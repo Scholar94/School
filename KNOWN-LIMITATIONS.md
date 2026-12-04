@@ -1,16 +1,16 @@
 # Known limitations (honest list)
-**Platform/stack**
-- Built as dependency-free ES modules, not React + Vite + Tailwind (npm was unreachable where this was built; the prompt says React is preferred). Charts are hand-written SVG, not Chart.js. No Lucide icons.
-- Firestore rules and the Apps Script gateway are unverified against real Google services (see TESTING-REPORT.md). Package feature limits, school status and subscription expiry are enforced in rules; count limits (students/teachers) are enforced in the UI only.
-- Only English (Nigeria/UK/US formats). No translations. No custom-role editor screen (the permission engine supports custom roles).
 
-**Not built as screens (engine exists or not at all)**
-- Report cards print through the browser (Print to PDF); the student photograph and school logo are https URLs, not uploaded files.
-- CBT: no equation editor (math is plain text; images/diagrams are https URLs). Marking is staff-triggered, not instant; instant server marking needs server code.
-- Offline: lesson-note drafts and score sheets are queued in IndexedDB and synced when online (last write wins). Other forms, and all reading, need a connection. Background Sync registration is not wired (sync runs when the page is open).
-- Custom roles can only narrow a built-in role in the interface; Firestore rules still enforce the built-in role as the ceiling.
-- Subject-level teacher scoping is enforced in the interface; Firestore rules enforce class-level scope only.
-- Payment-gateway and email/SMS/WhatsApp interfaces; AI assistance screens; automated retention purge and erasure workflow; rate limiting; parent-teacher messaging; per-school usage monitoring and storage consumption for the owner; platform-wide settings/branding editor; non-Drive alternative storage adapter wiring.
-- Library borrowing history per student is staff-only. Fines are posted to finance only when the returning user has finance access.
-- QR codes are opaque random IDs looked up in Firestore (revocable), not signed tokens.
-- Global search is client-side over capped loads (500 students, 300 other records), not indexed full-text.
+**Platform & Verification Boundaries**
+- Built as dependency-free ES modules (`app/`, `core/`) served via `server.js` on port 3000 rather than a bundled React/Vite/Tailwind rewrite. Charts are hand-written SVG.
+- **Firestore security rules (`npm run test:rules`)** could not be executed in an environment without Java (`java` binary missing) and live Firebase network access. Package feature gating, school status, subscription expiry, role scopes, parent link codes, `parentMessages`, and module Drive uploads are enforced in `firestore.rules` by inspection and must be validated in the Firebase Emulator Suite before production launch.
+- **Live Google Apps Script & Google Drive (`Code.gs`)**: verified locally against the `/drive` endpoint in `tests/fake-firebase.mjs`; not yet executed against a live Google account/Drive folder until the owner deploys `Code.gs` and configures `driveUploadUrl`.
+- Count limits (max students/teachers) are enforced in the browser UI; rules enforce feature flags, subscription status, and expiry.
+
+**Functional Scope & Optional Integrations**
+- **UI & Languages**: English locale/number/date formatting (`en-NG`, `en-GB`, `en-US`) and custom school branding (`primary`, `secondary`, `logoFileId`, `motto`) are implemented; multi-language UI translation dictionaries are not included.
+- **CBT**: no WYSIWYG mathematical equation editor; marking of objective & essay questions is staff-triggered in the browser rather than instant server-side grading on Cloud Functions. Browser tab-focus monitoring cannot observe activity outside the browser window.
+- **Offline Sync**: lesson-note drafts and score sheets queue in IndexedDB and flush automatically when connectivity returns (last write wins). Other screens require connectivity; Background Sync service-worker events are not used.
+- **Drive Fallback Storage**: when the Drive gateway reports a quota/rate limit error, `app/upload.js` automatically saves a `local-fallback` copy in browser IndexedDB (`pendingDriveSync: true`). That fallback copy is accessible from the uploading browser only until synced/re-uploaded.
+- **Optional Paid Services**: payment gateways, transactional email/SMS/WhatsApp providers, external LLM/AI APIs (`core/ai.js` currently runs an optional local template draft helper requiring teacher review), and managed Google Cloud scheduled Firestore exports are optional external integrations.
+- **Custom Roles & Subject Scoping**: custom roles narrow a built-in role in the UI while Firestore rules enforce the built-in role as the upper ceiling. Subject-level teacher scoping is enforced in the UI while Firestore rules enforce class-level scope.
+- **Search**: global search operates client-side over capped query loads (up to 500 students / 300 records per collection), not an external full-text search index.
