@@ -6,9 +6,23 @@ const SS_COLLECTIONS=['assignments','attemptResults','attempts','attendance','au
 function ssProps_(){const p=PropertiesService.getScriptProperties();const project=p.getProperty('FIREBASE_PROJECT_ID');const folder=p.getProperty('BACKUP_FOLDER_ID');const tenants=(p.getProperty('TENANT_IDS')||'').split(',').map(x=>x.trim()).filter(Boolean);if(!project||!folder||!tenants.length)throw new Error('Set FIREBASE_PROJECT_ID, BACKUP_FOLDER_ID and TENANT_IDS in Script Properties.');return {project,folder,tenants};}
 function ssToken_(){return ScriptApp.getOAuthToken();}
 function ssListCollection_(project,tenant,collection){let out=[],pageToken='';do{let url=`https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents/schools/${encodeURIComponent(tenant)}/${collection}?pageSize=300`;if(pageToken)url+='&pageToken='+encodeURIComponent(pageToken);const r=UrlFetchApp.fetch(url,{headers:{Authorization:'Bearer '+ssToken_()},muteHttpExceptions:true});if(r.getResponseCode()===404)return out;if(r.getResponseCode()!==200)throw new Error(`Firestore read ${tenant}/${collection}: ${r.getResponseCode()} ${r.getContentText()}`);const j=JSON.parse(r.getContentText());(j.documents||[]).forEach(d=>out.push({id:d.name.split('/').pop(),fields:d.fields||{}}));pageToken=j.nextPageToken||'';}while(pageToken);return out;}
+function ssListExamPapers_(project,tenant,examId){
+  let out=[],pageToken='';
+  do{
+    let url=`https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents/schools/${encodeURIComponent(tenant)}/exams/${encodeURIComponent(examId)}/paper?pageSize=300`;
+    if(pageToken)url+='&pageToken='+encodeURIComponent(pageToken);
+    const r=UrlFetchApp.fetch(url,{headers:{Authorization:'Bearer '+ssToken_()},muteHttpExceptions:true});
+    if(r.getResponseCode()===404)return out;
+    if(r.getResponseCode()!==200)throw new Error(`Firestore read ${tenant}/exams/${examId}/paper: ${r.getResponseCode()} ${r.getContentText()}`);
+    const j=JSON.parse(r.getContentText());
+    (j.documents||[]).forEach(d=>out.push({id:d.name.split('/').pop(),fields:d.fields||{}}));
+    pageToken=j.nextPageToken||'';
+  }while(pageToken);
+  return out;
+}
 function ssDecode_(v){if(!v||typeof v!=='object')return v;if('stringValue'in v)return v.stringValue;if('integerValue'in v)return Number(v.integerValue);if('doubleValue'in v)return v.doubleValue;if('booleanValue'in v)return v.booleanValue;if('nullValue'in v)return null;if('timestampValue'in v)return v.timestampValue;if('arrayValue'in v)return(v.arrayValue.values||[]).map(ssDecode_);if('mapValue'in v){const o={};Object.entries(v.mapValue.fields||{}).forEach(([k,x])=>o[k]=ssDecode_(x));return o;}return v;}
 function ssDecodedFields_(fields){const o={};Object.entries(fields||{}).forEach(([k,v])=>o[k]=ssDecode_(v));return o;}
-function runDailyTenantBackups(){const lock=LockService.getScriptLock();if(!lock.tryLock(1000))throw new Error('A ScholarSuite backup run is already in progress.');try{const cfg=ssProps_();const folder=DriveApp.getFolderById(cfg.folder);const stamp=Utilities.formatDate(new Date(),'UTC','yyyyMMdd-HHmmss');const results=[];cfg.tenants.forEach(tenant=>{try{const data={};SS_COLLECTIONS.forEach(c=>{data[c]=ssListCollection_(cfg.project,tenant,c).map(d=>({id:d.id,...ssDecodedFields_(d.fields)}));});const count=Object.values(data).reduce((n,a)=>n+a.length,0);const payload={product:'ScholarSuite Education ERP',schemaVersion:2,backupType:'scheduled-firestore-tenant',tenantId:tenant,createdAt:new Date().toISOString(),createdBy:'scheduled-google-apps-script',collections:SS_COLLECTIONS,data,integrity:{recordCount:count}};const canonical=JSON.stringify(payload);payload.integrity.sha256=ssSha256_(canonical);const name=`ScholarSuite-${tenant}-${stamp}.json`;const file=folder.createFile(name,JSON.stringify(payload),'application/json');results.push({tenant,status:'completed',fileId:file.getId(),fileName:name,recordCount:count,sha256:payload.integrity.sha256});}catch(e){results.push({tenant,status:'failed',error:String(e.message||e)});}});const summary={at:new Date().toISOString(),results};PropertiesService.getScriptProperties().setProperty('LAST_BACKUP_RESULT',JSON.stringify(summary));return summary;}finally{lock.releaseLock();}}
+function runDailyTenantBackups(){const lock=LockService.getScriptLock();if(!lock.tryLock(1000))throw new Error('A ScholarSuite backup run is already in progress.');try{const cfg=ssProps_();const folder=DriveApp.getFolderById(cfg.folder);const stamp=Utilities.formatDate(new Date(),'UTC','yyyyMMdd-HHmmss');const results=[];cfg.tenants.forEach(tenant=>{try{const data={};SS_COLLECTIONS.forEach(c=>{data[c]=ssListCollection_(cfg.project,tenant,c).map(d=>({id:d.id,...ssDecodedFields_(d.fields)}));});const examPapers=[];(data.exams||[]).forEach(exam=>ssListExamPapers_(cfg.project,tenant,exam.id).forEach(p=>examPapers.push({examId:exam.id,id:p.id,...ssDecodedFields_(p.fields)})));const subcollections={examPapers:examPapers};const count=Object.values(data).reduce((n,a)=>n+a.length,0)+examPapers.length;const payload={product:'ScholarSuite Education ERP',schemaVersion:2,backupType:'scheduled-firestore-tenant',tenantId:tenant,createdAt:new Date().toISOString(),createdBy:'scheduled-google-apps-script',collections:SS_COLLECTIONS,data,subcollections:subcollections,integrity:{recordCount:count}};const canonical=JSON.stringify(payload);payload.integrity.sha256=ssSha256_(canonical);const name=`ScholarSuite-${tenant}-${stamp}.json`;const file=folder.createFile(name,JSON.stringify(payload),'application/json');results.push({tenant,status:'completed',fileId:file.getId(),fileName:name,recordCount:count,sha256:payload.integrity.sha256});}catch(e){results.push({tenant,status:'failed',error:String(e.message||e)});}});const summary={at:new Date().toISOString(),results};PropertiesService.getScriptProperties().setProperty('LAST_BACKUP_RESULT',JSON.stringify(summary));return summary;}finally{lock.releaseLock();}}
 function ssSha256_(text){return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,text,Utilities.Charset.UTF_8).map(b=>(b<0?b+256:b).toString(16).padStart(2,'0')).join('');}
 /** Optional retention. Set BACKUP_RETENTION_DAYS to a positive integer; 0 disables deletion. */
 function pruneOldScholarSuiteBackups(){const p=PropertiesService.getScriptProperties();const days=Number(p.getProperty('BACKUP_RETENTION_DAYS')||0);if(!Number.isInteger(days)||days<0)throw new Error('BACKUP_RETENTION_DAYS must be a non-negative integer.');if(days===0)return {deleted:0,disabled:true};const folder=DriveApp.getFolderById(p.getProperty('BACKUP_FOLDER_ID'));const cutoff=Date.now()-days*86400000;const files=folder.getFiles();let deleted=0;while(files.hasNext()){const f=files.next();if(f.getName().startsWith('ScholarSuite-')&&f.getName().endsWith('.json')&&f.getLastUpdated().getTime()<cutoff){f.setTrashed(true);deleted++;}}return {deleted,retentionDays:days};}
@@ -26,7 +40,7 @@ function restoreTenantBackupFromDrive(fileId,confirmTenantId){
   if(backup.product!=='ScholarSuite Education ERP'||backup.tenantId!==confirmTenantId||![1,2].includes(backup.schemaVersion))throw new Error('Backup product, schema or tenant validation failed.');
   const expected=backup.integrity&&backup.integrity.recordCount;
   if(expected!=null){
-    const actual=Object.values(backup.data||{}).reduce((n,a)=>n+(Array.isArray(a)?a.length:0),0);
+    const actual=Object.values(backup.data||{}).reduce((n,a)=>n+(Array.isArray(a)?a.length:0),0)+((backup.subcollections&&Array.isArray(backup.subcollections.examPapers))?backup.subcollections.examPapers.length:0);
     if(actual!==Number(expected))throw new Error('Backup integrity record count mismatch; restore cancelled.');
   }
   if(backup.integrity&&backup.integrity.sha256){
@@ -67,6 +81,25 @@ function restoreTenantBackupFromDrive(fileId,confirmTenantId){
       writes.push({update:{name:name,fields:fields},currentDocument:{exists:false}});
       if(writes.length>=400)flush_();
     });
+  });
+  const papers=(backup.subcollections&&backup.subcollections.examPapers)||[];
+  if(!Array.isArray(papers))throw new Error('Invalid exam paper backup section.');
+  papers.forEach(paper=>{
+    if(!paper||paper.examId==null||paper.id==null)throw new Error('An exam paper backup record is missing its exam or document ID.');
+    const examId=String(paper.examId).replace(/[^A-Za-z0-9_-]/g,'_').slice(0,120);
+    const id=String(paper.id).replace(/[^A-Za-z0-9_-]/g,'_').slice(0,120);
+    const key='exams/'+examId+'/paper/'+id;
+    if(seen[key])throw new Error('Two backup records resolve to the same document: '+key);
+    seen[key]=true;
+    const path='schools/'+encodeURIComponent(confirmTenantId)+'/exams/'+encodeURIComponent(examId)+'/paper/'+encodeURIComponent(id);
+    const url=root+'/'+path;
+    const existing=UrlFetchApp.fetch(url,{headers:headers,muteHttpExceptions:true});
+    if(existing.getResponseCode()===200){skipped++;return;}
+    if(existing.getResponseCode()!==404)throw new Error('Could not check '+key+': '+existing.getResponseCode()+' '+existing.getContentText());
+    const fields=ssEncodeFields_({...paper,tenantId:confirmTenantId});
+    const name='projects/'+cfg.project+'/databases/(default)/documents/'+path;
+    writes.push({update:{name:name,fields:fields},currentDocument:{exists:false}});
+    if(writes.length>=400)flush_();
   });
   flush_();
   return {tenantId:confirmTenantId,created:created,skippedExisting:skipped,mode:'merge-only',status:'completed'};
