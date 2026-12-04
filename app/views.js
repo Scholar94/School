@@ -239,7 +239,7 @@ export const FORM = {
     const classId = f.elements.classId.value; if (!classId) throw new Error('No class selected.');
     const session = (f.elements.session?.value || S.school.currentSession || '').trim(), term = Number(f.elements.term?.value || S.school.currentTerm || 1);
     const sc = S.school.assessmentScheme || DEFAULT_SCHEME, [stu, rs, subjects] = await Promise.all([studentsFor(classId), q('scores', { where: [['classId', '==', classId], ['term', '==', term], ['session', '==', session]] }), subjList()]);
-    const out = compileClass(sc, rs.filter(r => r.complete).map(r => ({ studentId: r.studentId, subjectId: r.subjectId, scores: r.scores, locked: r.locked })), stu.map(s => ({ id: s.id, name: `${s.firstName} ${s.lastName}` })));
+    const out = compileClass(sc, rs.filter(r => r.complete && r.locked).map(r => ({ studentId: r.studentId, subjectId: r.subjectId, scores: r.scores, locked: r.locked })), stu.map(s => ({ id: s.id, name: `${s.firstName} ${s.lastName}` })));
     const sn = Object.fromEntries(subjects.map(s => [s.id, s.name])), dist = gradeDistribution(out.rows);
     window.__compiled = { ...out, session, term, classId, sn };
     document.querySelector('#result-sheet').innerHTML = out.rows.length
