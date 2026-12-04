@@ -3,6 +3,8 @@
  * Enable Drive API + Cloud Firestore API; deploying Google account needs Firestore read/write IAM.
  */
 const SS_COLLECTIONS=['assignments','attemptResults','attempts','attendance','auditLogs','bills','books','classes','copies','departments','events','examKeys','exams','expenses','feeStructures','files','homework','invites','lessonNotes','loans','members','modelAnswers','notifications','parentInvites','parentMessages','parents','payments','qrIds','remarks','restoreJobs','roles','scores','sessions','students','subjects','submissions','teachers','timetable','visitors'];
+// Exclude identity, invitation, role, restore-control and audit collections from privileged restore.
+const SS_RESTORE_COLLECTIONS=['assignments','attemptResults','attempts','attendance','bills','books','classes','copies','departments','events','examKeys','exams','expenses','feeStructures','files','homework','lessonNotes','loans','modelAnswers','notifications','parentMessages','parents','payments','qrIds','remarks','scores','sessions','students','subjects','submissions','teachers','timetable','visitors'];
 function ssProps_(){const p=PropertiesService.getScriptProperties();const project=p.getProperty('FIREBASE_PROJECT_ID');const folder=p.getProperty('BACKUP_FOLDER_ID');const tenants=(p.getProperty('TENANT_IDS')||'').split(',').map(x=>x.trim()).filter(Boolean);if(!project||!folder||!tenants.length)throw new Error('Set FIREBASE_PROJECT_ID, BACKUP_FOLDER_ID and TENANT_IDS in Script Properties.');return {project,folder,tenants};}
 function ssToken_(){return ScriptApp.getOAuthToken();}
 function ssListCollection_(project,tenant,collection){let out=[],pageToken='';do{let url=`https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents/schools/${encodeURIComponent(tenant)}/${collection}?pageSize=300`;if(pageToken)url+='&pageToken='+encodeURIComponent(pageToken);const r=UrlFetchApp.fetch(url,{headers:{Authorization:'Bearer '+ssToken_()},muteHttpExceptions:true});if(r.getResponseCode()===404)return out;if(r.getResponseCode()!==200)throw new Error(`Firestore read ${tenant}/${collection}: ${r.getResponseCode()} ${r.getContentText()}`);const j=JSON.parse(r.getContentText());(j.documents||[]).forEach(d=>out.push({id:d.name.split('/').pop(),fields:d.fields||{}}));pageToken=j.nextPageToken||'';}while(pageToken);return out;}
@@ -66,7 +68,7 @@ function restoreTenantBackupFromDrive(fileId,confirmTenantId){
     if(response.getResponseCode()!==200)throw new Error('Safe restore commit failed: '+response.getResponseCode()+' '+response.getContentText());
     created+=batch.length;
   }
-  SS_COLLECTIONS.forEach(collection=>{
+  SS_RESTORE_COLLECTIONS.forEach(collection=>{
     const rows=(backup.data||{})[collection]||[];
     if(!Array.isArray(rows))throw new Error('Invalid backup collection: '+collection);
     rows.forEach(row=>{
@@ -107,7 +109,8 @@ function restoreTenantBackupFromDrive(fileId,confirmTenantId){
     if(writes.length>=400)flush_();
   });
   flush_();
-  return {tenantId:confirmTenantId,created:created,skippedExisting:skipped,mode:'merge-only',status:'completed'};
+  const protectedCollectionsSkipped=SS_COLLECTIONS.filter(c=>!SS_RESTORE_COLLECTIONS.includes(c)&&Array.isArray((backup.data||{})[c])&&(backup.data||{})[c].length>0);
+  return {tenantId:confirmTenantId,created:created,skippedExisting:skipped,protectedCollectionsSkipped:protectedCollectionsSkipped,mode:'merge-only',status:'completed'};
 }
 function ssEncodeValue_(v){if(v===null||v===undefined)return {nullValue:null};if(typeof v==='string')return {stringValue:v};if(typeof v==='boolean')return {booleanValue:v};if(typeof v==='number')return Number.isInteger(v)?{integerValue:String(v)}:{doubleValue:v};if(Array.isArray(v))return {arrayValue:{values:v.map(ssEncodeValue_)}};if(typeof v==='object')return {mapValue:{fields:ssEncodeFields_(v)}};return {stringValue:String(v)};}
 function ssEncodeFields_(o){const fields={};Object.entries(o).forEach(([k,v])=>{if(k!=='__proto__'&&k!=='tenantId')fields[k]=ssEncodeValue_(v);});fields.tenantId={stringValue:String(o.tenantId||'')};return fields;}
