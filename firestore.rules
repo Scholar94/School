@@ -151,12 +151,15 @@ service cloud.firestore {
         allow create: if (staffTeach(schoolId) || admin(schoolId)) && inTenant(schoolId) && request.resource.data.teacherUid == request.auth.uid;
         allow update: if sameTenantUpdate(schoolId) && (staffTeach(schoolId) || admin(schoolId)) && resource.data.teacherUid == request.auth.uid;
       }
-      match /modelAnswers/{id} { allow read: if staffTeach(schoolId) || leadership(schoolId) || inClass(resource.data.classId); allow create, update: if (staffTeach(schoolId) || admin(schoolId)) && inTenant(schoolId); }
+      match /modelAnswers/{id} { allow read: if staffTeach(schoolId) || leadership(schoolId) || inClass(resource.data.classId); allow create, update: if (staffTeach(schoolId) || admin(schoolId)) && feat(schoolId, 'cbt') && inTenant(schoolId) && (reviewer(schoolId) || assigned(schoolId, request.resource.data.classId)); }
       match /submissions/{id} {
         allow read: if leadership(schoolId) || (member(schoolId) && resource.data.studentUid == request.auth.uid) || (member(schoolId) && (staffTeach(schoolId) || admin(schoolId)) && resource.data.teacherUid == request.auth.uid);
         allow create: if member(schoolId) && role(schoolId) == 'student' && inTenant(schoolId) && request.resource.data.studentUid == request.auth.uid && request.resource.data.score == null;
         allow update: if member(schoolId) && sameTenantUpdate(schoolId) && (
-          (assigned(schoolId, resource.data.classId) && resource.data.teacherUid == request.auth.uid && onlyChanges(['score','feedback','status','markedAt']))
+          ((staffTeach(schoolId) || admin(schoolId)) && resource.data.teacherUid == request.auth.uid
+            && get(/databases/$(database)/documents/schools/$(schoolId)/homework/$(resource.data.assignmentId)).data.teacherUid == request.auth.uid
+            && assigned(schoolId, get(/databases/$(database)/documents/schools/$(schoolId)/homework/$(resource.data.assignmentId)).data.classId)
+            && onlyChanges(['score','feedback','status','markedAt']))
           || (role(schoolId) == 'student' && resource.data.studentUid == request.auth.uid && resource.data.status == 'returned' && onlyChanges(['content','attachmentFileId','attachmentName','status','submittedAt','late','serverAt']))
         );
       }
@@ -168,26 +171,26 @@ service cloud.firestore {
         allow delete: if admin(schoolId);
       }
       match /exams/{id} {
-        allow read: if staffTeach(schoolId) || leadership(schoolId) || (member(schoolId) && role(schoolId) == 'student' && resource.data.published == true && inClass(resource.data.classId));
-        allow create, update: if (staffTeach(schoolId) || admin(schoolId)) && inTenant(schoolId);
+        allow read: if reviewer(schoolId) || assigned(schoolId, resource.data.classId) || (member(schoolId) && role(schoolId) == 'student' && resource.data.published == true && inClass(resource.data.classId));
+        allow create, update: if feat(schoolId, 'cbt') && inTenant(schoolId) && (reviewer(schoolId) || assigned(schoolId, get(/databases/$(database)/documents/schools/$(schoolId)/exams/$(id)).data.classId));
         // Student-visible paper: questions WITHOUT answers. The answer key lives in /examKeys (staff only).
         match /paper/{p} {
-          allow read: if staffTeach(schoolId) || leadership(schoolId) || (member(schoolId) && role(schoolId) == 'student' && get(/databases/$(database)/documents/schools/$(schoolId)/exams/$(id)).data.published == true && inClass(get(/databases/$(database)/documents/schools/$(schoolId)/exams/$(id)).data.classId));
-          allow create, update: if (staffTeach(schoolId) || admin(schoolId)) && inTenant(schoolId);
+          allow read: if reviewer(schoolId) || assigned(schoolId, get(/databases/$(database)/documents/schools/$(schoolId)/exams/$(id)).data.classId) || (member(schoolId) && role(schoolId) == 'student' && get(/databases/$(database)/documents/schools/$(schoolId)/exams/$(id)).data.published == true && inClass(get(/databases/$(database)/documents/schools/$(schoolId)/exams/$(id)).data.classId));
+          allow create, update: if feat(schoolId, 'cbt') && inTenant(schoolId) && (reviewer(schoolId) || assigned(schoolId, get(/databases/$(database)/documents/schools/$(schoolId)/exams/$(id)).data.classId));
         }
       }
       match /attempts/{id} {
-        allow read: if leadership(schoolId) || staffTeach(schoolId) || (signedIn() && resource.data.studentUid == request.auth.uid);
-        allow create: if signedIn() && member(schoolId) && role(schoolId) == 'student' && inTenant(schoolId) && request.resource.data.studentUid == request.auth.uid && !('autoScore' in request.resource.data);
+        allow read: if reviewer(schoolId) || (resource.data.examId != null && assigned(schoolId, get(/databases/$(database)/documents/schools/$(schoolId)/exams/$(resource.data.examId)).data.classId)) || (member(schoolId) && role(schoolId) == 'student' && resource.data.studentUid == request.auth.uid);
+        allow create: if member(schoolId) && role(schoolId) == 'student' && inTenant(schoolId) && request.resource.data.studentUid == request.auth.uid && !('autoScore' in request.resource.data) && get(/databases/$(database)/documents/schools/$(schoolId)/exams/$(request.resource.data.examId)).data.published == true && inClass(get(/databases/$(database)/documents/schools/$(schoolId)/exams/$(request.resource.data.examId)).data.classId);
         // Students may only append answers/events and submit; marking fields are staff/server only.
         allow update: if member(schoolId) && sameTenantUpdate(schoolId) && resource.data.studentUid == request.auth.uid && !('submittedAt' in resource.data) && onlyChanges(['answers','events','submittedAt']);
       }
-      match /examKeys/{id} { allow read, create, update: if (staffTeach(schoolId) || admin(schoolId)) && feat(schoolId, 'cbt') && (request.method == 'get' || request.method == 'list' || inTenant(schoolId)); }
+      match /examKeys/{id} { allow read, create, update: if feat(schoolId, 'cbt') && (reviewer(schoolId) || assigned(schoolId, get(/databases/$(database)/documents/schools/$(schoolId)/exams/$(id)).data.classId)) && (request.method == 'get' || request.method == 'list' || inTenant(schoolId)); }
       // Marks are written by staff into a separate document so students never see scores before publication.
       match /attemptResults/{id} {
-        allow read: if leadership(schoolId) || staffTeach(schoolId) || (member(schoolId) && resource.data.studentUid == request.auth.uid && resource.data.published == true);
-        allow create: if (staffTeach(schoolId) || admin(schoolId)) && inTenant(schoolId);
-        allow update: if (staffTeach(schoolId) || admin(schoolId)) && sameTenantUpdate(schoolId);
+        allow read: if reviewer(schoolId) || (resource.data.examId != null && assigned(schoolId, get(/databases/$(database)/documents/schools/$(schoolId)/exams/$(resource.data.examId)).data.classId)) || (member(schoolId) && role(schoolId) == 'student' && resource.data.studentUid == request.auth.uid && resource.data.published == true);
+        allow create: if feat(schoolId, 'cbt') && inTenant(schoolId) && (reviewer(schoolId) || assigned(schoolId, get(/databases/$(database)/documents/schools/$(schoolId)/exams/$(request.resource.data.examId)).data.classId));
+        allow update: if feat(schoolId, 'cbt') && sameTenantUpdate(schoolId) && (reviewer(schoolId) || assigned(schoolId, get(/databases/$(database)/documents/schools/$(schoolId)/exams/$(resource.data.examId)).data.classId));
       }
       match /qrIds/{id} { allow read: if admin(schoolId) || staffTeach(schoolId) || (member(schoolId) && role(schoolId) == 'receptionist'); allow create, update: if admin(schoolId) && inTenant(schoolId); }
 
