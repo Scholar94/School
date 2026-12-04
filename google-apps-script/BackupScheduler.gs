@@ -71,8 +71,8 @@ function restoreTenantBackupFromDrive(fileId,confirmTenantId){
     if(!Array.isArray(rows))throw new Error('Invalid backup collection: '+collection);
     rows.forEach(row=>{
       if(!row||row.id==null||String(row.id)==='')throw new Error('A backup record has no document ID in '+collection);
-      const rawId=String(row.id),id=rawId.replace(/[^A-Za-z0-9_-]/g,'_').slice(0,120);
-      if(!id)throw new Error('Invalid document ID in '+collection);
+      const id=String(row.id);
+      if(!id||id==='.'||id==='..'||id.includes('/')||id.length>1500||/^__.*__$/.test(id))throw new Error('Invalid document ID in '+collection);
       const key=collection+'/'+id;
       if(seen[key])throw new Error('Two backup records resolve to the same document: '+key);
       seen[key]=true;
@@ -91,8 +91,8 @@ function restoreTenantBackupFromDrive(fileId,confirmTenantId){
   if(!Array.isArray(papers))throw new Error('Invalid exam paper backup section.');
   papers.forEach(paper=>{
     if(!paper||paper.examId==null||paper.id==null)throw new Error('An exam paper backup record is missing its exam or document ID.');
-    const examId=String(paper.examId).replace(/[^A-Za-z0-9_-]/g,'_').slice(0,120);
-    const id=String(paper.id).replace(/[^A-Za-z0-9_-]/g,'_').slice(0,120);
+    const examId=String(paper.examId),id=String(paper.id);
+    if(!examId||!id||examId==='.'||examId==='..'||id==='.'||id==='..'||examId.includes('/')||id.includes('/')||examId.length>1500||id.length>1500||/^__.*__$/.test(examId)||/^__.*__$/.test(id))throw new Error('Invalid exam paper document ID.');
     const key='exams/'+examId+'/paper/'+id;
     if(seen[key])throw new Error('Two backup records resolve to the same document: '+key);
     seen[key]=true;
