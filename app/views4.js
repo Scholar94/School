@@ -223,7 +223,7 @@ Object.assign(ACT, {
 
 // ===================== Backups, restore, audit logs, data export =====================
 const BACKUP = ['assignments','attemptResults','attempts','attendance','auditLogs','bills','books','classes','copies','departments','events','examKeys','exams','expenses','feeStructures','files','homework','invites','lessonNotes','loans','members','modelAnswers','notifications','parentInvites','parentMessages','parents','payments','qrIds','remarks','restoreJobs','roles','scores','sessions','students','subjects','submissions','teachers','timetable','visitors'];
-const RESTORABLE = ['classes', 'subjects', 'sessions', 'departments', 'timetable', 'events', 'feeStructures', 'students', 'books', 'copies'];
+const RESTORABLE = ['classes', 'subjects', 'sessions', 'departments', 'timetable', 'events', 'feeStructures', 'students'];
 const canonical = c => JSON.stringify(Object.fromEntries(Object.keys(c).sort().map(k => [k, c[k]])));
 VIEWS.backups = async () => {
   const [jobs, srvBackups, auditLogs] = await Promise.all([
