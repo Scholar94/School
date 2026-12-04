@@ -9,6 +9,5 @@ window.SS_CONFIG = {
   messagingSenderId: "586375503723",
   appId: "1:586375503723:web:44f8b814ebb7521d15762e",
   measurementId: "G-812168ZYB9",
-  // Add the deployed Google Apps Script Web App URL when Drive uploads are configured.
-  driveUploadUrl: ""
+  driveUploadUrl: "https://script.google.com/macros/s/AKfycbxLgC0KL0n37TANnV8o_HROg_5sxB1FYlX1toH36T3lknvvL1_P-0h1NFy3iw8tMZWn3Q/exec"
 };
