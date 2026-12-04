@@ -24,4 +24,4 @@ ScholarSuite is an offline-capable, multi-tenant Education ERP built with depend
 - `npm run test:e2e` — Browser suite against `tests/fake-firebase.mjs` (local stand-in, not live Firebase).
 - `npm run test:rules` — Firestore rules emulator tests (requires Java + Firebase Emulator Suite).
 
-Owner setup: `docs/OWNER-ONLY-ACTIONS.md` · Free-tier limits: `docs/FREE-TIER-AND-LIMITS.md` · Privacy: `docs/PRIVACY-AND-DATA-PROTECTION.md`.
+Deployment: `docs/DEPLOYMENT-GITHUB-PAGES.md` · Owner setup: `docs/OWNER-ONLY-ACTIONS.md` · Free-tier limits: `docs/FREE-TIER-AND-LIMITS.md` · Privacy: `docs/PRIVACY-AND-DATA-PROTECTION.md`.
