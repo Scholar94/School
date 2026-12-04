@@ -14,7 +14,8 @@ const seed = async () => env.withSecurityRulesDisabled(async ctx => { const d = 
   await setDoc(doc(d, 'schools/A'), { tenantId: 'A', status: 'active', ownerUid: 'admA', subscription: { package: 'standard', features: ['*'] } });
   await setDoc(doc(d, 'schools/A/students/s1'), { tenantId: 'A', classId: 'c1', authUid: 'stuA', parentUids: ['parA'] });
   await setDoc(doc(d, 'schools/A/scores/sc1'), { tenantId: 'A', classId: 'c1', studentId: 's1', locked: true, history: [], studentUid: 'stuA', authUid: 'stuA' });
-  await setDoc(doc(d, 'schools/A/scores/sc2'), { tenantId: 'A', classId: 'c1', locked: false, history: [] });\n  await setDoc(doc(d, 'schools/A/exams/e1'), { tenantId: 'A', classId: 'c1', published: true });\n  await setDoc(doc(d, 'schools/A/homework/h1'), { tenantId: 'A', classId: 'c1', teacherUid: 'tchA', status: 'published' }); });
+  await setDoc(doc(d, 'schools/A/scores/sc2'), { tenantId: 'A', classId: 'c1', locked: false, history: [] });
+  await setDoc(doc(d, 'schools/A/exams/e1'), { tenantId: 'A', classId: 'c1', published: true });\n  await setDoc(doc(d, 'schools/A/homework/h1'), { tenantId: 'A', classId: 'c1', teacherUid: 'tchA', status: 'published' }); });
 beforeEach(async () => { await env.clearFirestore(); await seed(); });
 const as = u => env.authenticatedContext(u).firestore();
 
