@@ -222,8 +222,8 @@ Object.assign(ACT, {
 });
 
 // ===================== Backups, restore, audit logs, data export =====================
-const BACKUP = ['classes', 'subjects', 'sessions', 'departments', 'timetable', 'events', 'feeStructures', 'students', 'members', 'scores', 'remarks', 'attendance', 'bills', 'payments', 'expenses', 'books', 'copies', 'loans', 'lessonNotes', 'homework', 'notifications'];
-const RESTORABLE = ['classes', 'subjects', 'sessions', 'departments', 'timetable', 'events', 'feeStructures', 'students', 'books', 'copies'];
+const BACKUP = ['assignments','attemptResults','attempts','attendance','auditLogs','bills','books','classes','copies','departments','events','examKeys','exams','expenses','feeStructures','files','homework','invites','lessonNotes','loans','members','modelAnswers','notifications','parentInvites','parentMessages','parents','payments','qrIds','remarks','restoreJobs','roles','scores','sessions','students','subjects','submissions','teachers','timetable','visitors'];
+const RESTORABLE = ['classes', 'subjects', 'sessions', 'departments', 'timetable', 'events', 'feeStructures', 'students'];
 const canonical = c => JSON.stringify(Object.fromEntries(Object.keys(c).sort().map(k => [k, c[k]])));
 VIEWS.backups = async () => {
   const [jobs, srvBackups, auditLogs] = await Promise.all([
@@ -236,7 +236,7 @@ VIEWS.backups = async () => {
   return heading('Backups & data', 'Download a school backup, restore with two-person approval, inspect server backup snapshots and audit logs, and export a student’s data.')
     + `<div class="panel"><h2>Backup</h2><p>Exports up to 5,000 records per collection to a file you keep safely. Scheduled automatic backups use the Apps Script scheduler (see docs).</p><button class="btn primary" data-act="backup-export" type="button">Download backup</button></div>`
     + `<div class="panel"><h2>Scheduled server backups</h2>${tableHTML(['Date / ID', 'Status', 'Records', 'Checksum'], srvBackups.map(b => `<tr><td>${esc(b.exportedAt || b.id)}</td><td>${statusPill(b.status || 'completed')}</td><td>${esc(JSON.stringify(b.counts || {}))}</td><td><code>${esc((b.checksum || '').slice(0, 12))}</code></td></tr>`), 'No scheduled server backups recorded yet.')}</div>`
-    + `<div class="panel"><h2>Restore (safe merge)</h2><p>Restores add missing records only. Existing records are never overwritten. A second administrator must approve. Restorable here: ${RESTORABLE.join(', ')}. Scores, payments, remarks and attendance keep their audit integrity and are restored by the server-side tool only.</p><input type="file" accept=".json" data-restore aria-label="Backup file"><div id="restore-preview"></div></div>`
+    + `<div class="panel"><h2>Restore (safe merge)</h2><p>Restores add missing records only. Existing records are never overwritten. A second administrator must approve. Restorable here: ${RESTORABLE.join(', ')}. Library records, scores, payments, remarks, attendance, exam data and other operational records are restored through the restricted server-side recovery path.</p><input type="file" accept=".json" data-restore aria-label="Backup file"><div id="restore-preview"></div></div>`
     + `<div class="panel"><h2>Restore requests</h2>${tableHTML(['Requested', 'By', 'Status', ''], jobs.map(j => `<tr><td>${esc(fmtDate(j.at))}</td><td>${esc(j.requestedBy === uid() ? 'you' : j.requestedBy)}</td><td>${statusPill(j.status)}</td><td>${j.status === 'pending-approval' && j.requestedBy !== uid() ? `<label class="btn">Approve with backup file <input type="file" accept=".json" data-approve="${esc(j.id)}" hidden></label>` : ''}</td></tr>`), 'No restore requests.')}<div id="approve-out"></div></div>`
     + `<div class="panel"><h2>Data subject export</h2><form data-form="subject-export" class="inline-form" novalidate>${field('Student admission no.', 'adm')}<button class="btn" type="submit">Export student data</button></form><p class="hint">Provides a person’s records for access requests (NDPA / GDPR). Erasure is an administrative process: see the privacy guide.</p></div>`
     + `<div class="panel"><h2>School audit log (${auditLogs.length})</h2><div class="inline-form"><div class="field"><label for="f-auditfilter">Filter audit events</label><input id="f-auditfilter" data-auditfilter placeholder="Action, target, or user UID"></div></div><div id="audit-table">${auditTable(auditLogs)}</div></div>`;
@@ -250,7 +250,9 @@ document.addEventListener('input', e => {
 });
 ACT['backup-export'] = async () => {
   const cols = {}; for (const c of BACKUP) { try { cols[c] = await q(c, { limit: 5000 }); } catch { cols[c] = []; } }
-  const checksum = await sha256(new TextEncoder().encode(canonical(cols))), body = { app: 'ScholarSuite', version: 1, tenantId: sid(), exportedAt: new Date().toISOString(), checksum, counts: Object.fromEntries(Object.entries(cols).map(([k, v]) => [k, v.length])), collections: cols };
+  cols.examPapers = {};
+  for (const exam of (cols.exams || [])) { try { cols.examPapers[exam.id] = await S.api.get(`${base('exams')}/${exam.id}/paper/main`); } catch { cols.examPapers[exam.id] = null; } }
+  const checksum = await sha256(new TextEncoder().encode(canonical(cols))), body = { app: 'ScholarSuite', version: 1, tenantId: sid(), exportedAt: new Date().toISOString(), checksum, counts: Object.fromEntries(Object.entries(cols).map(([k, v]) => [k, Array.isArray(v) ? v.length : Object.values(v || {}).filter(Boolean).length])), collections: cols };
   download(`backup-${sid()}-${body.exportedAt.slice(0, 10)}.json`, JSON.stringify(body), 'application/json'); await audit('backup.export', sid(), { checksum }); toast('Backup downloaded. Keep it somewhere safe.');
 };
 async function readBackup(file) { const b = JSON.parse(await file.text()); if (b.app !== 'ScholarSuite' || !b.collections) throw new Error('This is not a ScholarSuite backup.'); if (b.tenantId !== sid()) throw new Error('This backup belongs to another school.'); const sum = await sha256(new TextEncoder().encode(canonical(b.collections))); if (sum !== b.checksum) throw new Error('Backup verification failed: the file was changed or is damaged.'); return b; }

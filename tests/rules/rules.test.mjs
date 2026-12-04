@@ -2,19 +2,21 @@
 // NOT RUN in the authoring environment (no network / emulator). Treat as unverified until you run it.
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'node:fs';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
 import test, { before, after, beforeEach } from 'node:test';
 
 let env;
 before(async () => { env = await initializeTestEnvironment({ projectId: 'scholarsuite-rules', firestore: { rules: readFileSync('firestore.rules', 'utf8'), host: '127.0.0.1', port: 8080 } }); });
 after(() => env.cleanup());
 const seed = async () => env.withSecurityRulesDisabled(async ctx => { const d = ctx.firestore(); const m = (s, u, role, extra = {}) => setDoc(doc(d, `schools/${s}/members/${u}`), { tenantId: s, active: true, role, assignedClasses: [], ...extra });
-  await m('A', 'admA', 'schoolAdmin'); await m('A', 'tchA', 'subjectTeacher', { assignedClasses: ['c1'] }); await m('A', 'tch2', 'subjectTeacher', { assignedClasses: ['c9'] }); await m('A', 'prA', 'principal'); await m('A', 'stuA', 'student', { linkedStudentIds: ['s1'] }); await m('A', 'bursA', 'bursar'); await m('B', 'admB', 'schoolAdmin');
+  await m('A', 'admA', 'schoolAdmin'); await m('A', 'tchA', 'subjectTeacher', { assignedClasses: ['c1'] }); await m('A', 'tch2', 'subjectTeacher', { assignedClasses: ['c9'] }); await m('A', 'prA', 'principal'); await m('A', 'stuA', 'student', { linkedStudentIds: ['s1'], assignedClasses: ['c1'] }); await m('A', 'bursA', 'bursar'); await m('B', 'admB', 'schoolAdmin');
   await setDoc(doc(d, 'platformOwners/owner'), { ok: true });
   await setDoc(doc(d, 'schools/A'), { tenantId: 'A', status: 'active', ownerUid: 'admA', subscription: { package: 'standard', features: ['*'] } });
   await setDoc(doc(d, 'schools/A/students/s1'), { tenantId: 'A', classId: 'c1', authUid: 'stuA', parentUids: ['parA'] });
   await setDoc(doc(d, 'schools/A/scores/sc1'), { tenantId: 'A', classId: 'c1', studentId: 's1', locked: true, history: [], studentUid: 'stuA', authUid: 'stuA' });
-  await setDoc(doc(d, 'schools/A/scores/sc2'), { tenantId: 'A', classId: 'c1', locked: false, history: [] }); });
+  await setDoc(doc(d, 'schools/A/scores/sc2'), { tenantId: 'A', classId: 'c1', locked: false, history: [] });
+  await setDoc(doc(d, 'schools/A/exams/e1'), { tenantId: 'A', classId: 'c1', published: true, opensAt: 0, closesAt: 9999999999999, durationMs: 3600000 });
+  await setDoc(doc(d, 'schools/A/homework/h1'), { tenantId: 'A', classId: 'c1', teacherUid: 'tchA', status: 'published' }); });
 beforeEach(async () => { await env.clearFirestore(); await seed(); });
 const as = u => env.authenticatedContext(u).firestore();
 
@@ -50,7 +52,7 @@ test('student reads own locked score only; cannot read CBT question bank', async
 });
 test('student attempt cannot set its own marks', async () => {
   await assertFails(setDoc(doc(as('stuA'), 'schools/A/attempts/a1'), { tenantId: 'A', studentUid: 'stuA', autoScore: 100 }));
-  await assertSucceeds(setDoc(doc(as('stuA'), 'schools/A/attempts/a2'), { tenantId: 'A', studentUid: 'stuA', answers: {} }));
+  await assertSucceeds(setDoc(doc(as('stuA'), 'schools/A/attempts/a2'), { tenantId: 'A', examId: 'e1', studentUid: 'stuA', startedAt: serverTimestamp(), answers: {} }));
   await assertFails(updateDoc(doc(as('stuA'), 'schools/A/attempts/a2'), { finalScore: 100 }));
   await assertSucceeds(updateDoc(doc(as('stuA'), 'schools/A/attempts/a2'), { answers: { q1: 'A' } }));
 });
@@ -121,4 +123,91 @@ test('student cannot see published results of an attempt until published; resell
   await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'schools/A/attemptResults/r1'), { tenantId: 'A', studentUid: 'stuA', finalScore: 5, published: false }));
   await assertFails(getDoc(doc(as('stuA'), 'schools/A/attemptResults/r1')));
   await assertFails(getDoc(doc(as('rep1'), 'schools/A/students/s1')));
+});
+
+test('submission creation and access require active student membership', async () => {
+  await assertFails(setDoc(doc(as('outsider'), 'schools/A/submissions/s1'), {
+    tenantId: 'A', assignmentId: 'h1', studentUid: 'outsider', studentId: 's1', score: null
+  }));
+  await assertSucceeds(setDoc(doc(as('stuA'), 'schools/A/submissions/s2'), {
+    tenantId: 'A', assignmentId: 'h1', studentUid: 'stuA', studentId: 's1', teacherUid: 'tchA', score: null
+  }));
+});
+
+test('borrower cannot read a loan in a school without active membership', async () => {
+  await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'schools/A/loans/l1'), {
+    tenantId: 'A', borrowerUid: 'stuA', copyId: 'book1'
+  }));
+  await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'schools/A/loans/l2'), {
+    tenantId: 'A', borrowerUid: 'outsider', copyId: 'book2'
+  }));
+  await assertSucceeds(getDoc(doc(as('stuA'), 'schools/A/loans/l1')));
+  await assertFails(getDoc(doc(as('outsider'), 'schools/A/loans/l2')));
+});
+
+test('parent message replies are restricted to school leadership or assigned staff', async () => {
+  await env.withSecurityRulesDisabled(async c => {
+    const d = c.firestore();
+    await setDoc(doc(d, 'schools/A/members/parA'), {
+      tenantId: 'A', active: true, role: 'parent', assignedClasses: []
+    });
+    await setDoc(doc(d, 'schools/A/parentMessages/m1'), {
+      tenantId: 'A', parentUid: 'parA', senderUid: 'parA', classId: 'c1',
+      status: 'open', replies: [], body: 'Question'
+    });
+  });
+  const reply = { byUid: 'tchA', text: 'We will follow up.' };
+  await assertFails(updateDoc(doc(as('parA'), 'schools/A/parentMessages/m1'), {
+    replies: [reply], status: 'replied', updatedAt: Date.now()
+  }));
+  await assertSucceeds(updateDoc(doc(as('tchA'), 'schools/A/parentMessages/m1'), {
+    replies: [reply], status: 'replied', updatedAt: Date.now()
+  }));
+});
+
+test('issued bills cannot be edited after creation', async () => {
+  await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'schools/A/bills/b1'), {
+    tenantId: 'A', studentId: 's1', netMinor: 50000, status: 'issued'
+  }));
+  await assertFails(updateDoc(doc(as('bursA'), 'schools/A/bills/b1'), { netMinor: 1 }));
+});
+
+test('CBT marking data is limited to exam reviewers and assigned-class teachers', async () => {
+  await env.withSecurityRulesDisabled(async c => {
+    const d = c.firestore();
+    await setDoc(doc(d, 'schools/A/exams/e1'), { tenantId: 'A', classId: 'c1', published: true });
+    await setDoc(doc(d, 'schools/A/exams/e1/paper/main'), { tenantId: 'A', questions: [] });
+    await setDoc(doc(d, 'schools/A/examKeys/e1'), { tenantId: 'A', questions: [] });
+    await setDoc(doc(d, 'schools/A/attempts/a1'), { tenantId: 'A', examId: 'e1', studentUid: 'stuA', answers: {} });
+  });
+  await assertSucceeds(getDoc(doc(as('tchA'), 'schools/A/examKeys/e1')));
+  await assertFails(getDoc(doc(as('tch2'), 'schools/A/examKeys/e1')));
+  await assertSucceeds(getDoc(doc(as('tchA'), 'schools/A/attempts/a1')));
+  await assertFails(getDoc(doc(as('tch2'), 'schools/A/attempts/a1')));
+});
+
+test('exam and student paper can be created atomically by an assigned teacher', async () => {
+  const d = as('tchA'), batch = writeBatch(d);
+  batch.set(doc(d, 'schools/A/exams/e2'), { tenantId: 'A', classId: 'c1', published: false });
+  batch.set(doc(d, 'schools/A/exams/e2/paper/main'), { tenantId: 'A', questions: [] });
+  batch.set(doc(d, 'schools/A/examKeys/e2'), { tenantId: 'A', questions: [] });
+  await assertSucceeds(batch.commit());
+  await assertFails(setDoc(doc(as('tch2'), 'schools/A/exams/e3'), {
+    tenantId: 'A', classId: 'c1', published: false
+  }));
+});
+
+test('restore approval can transition once from approved to applied', async () => {
+  await assertSucceeds(setDoc(doc(as('admA'), 'schools/A/restoreJobs/r2'), {
+    tenantId: 'A', status: 'pending-approval', requestedBy: 'admA'
+  }));
+  await assertSucceeds(updateDoc(doc(as('prA'), 'schools/A/restoreJobs/r2'), {
+    status: 'approved', approvedBy: 'prA'
+  }));
+  await assertSucceeds(updateDoc(doc(as('prA'), 'schools/A/restoreJobs/r2'), {
+    status: 'applied', approvedBy: 'prA'
+  }));
+  await assertFails(updateDoc(doc(as('prA'), 'schools/A/restoreJobs/r2'), {
+    status: 'approved', approvedBy: 'prA'
+  }));
 });
