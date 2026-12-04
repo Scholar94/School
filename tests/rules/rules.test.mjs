@@ -169,3 +169,43 @@ test('issued bills cannot be edited after creation', async () => {
   }));
   await assertFails(updateDoc(doc(as('bursA'), 'schools/A/bills/b1'), { netMinor: 1 }));
 });
+
+test('CBT marking data is limited to exam reviewers and assigned-class teachers', async () => {
+  await env.withSecurityRulesDisabled(async c => {
+    const d = c.firestore();
+    await setDoc(doc(d, 'schools/A/exams/e1'), { tenantId: 'A', classId: 'c1', published: true });
+    await setDoc(doc(d, 'schools/A/exams/e1/paper/main'), { tenantId: 'A', questions: [] });
+    await setDoc(doc(d, 'schools/A/examKeys/e1'), { tenantId: 'A', questions: [] });
+    await setDoc(doc(d, 'schools/A/attempts/a1'), { tenantId: 'A', examId: 'e1', studentUid: 'stuA', answers: {} });
+  });
+  await assertSucceeds(getDoc(doc(as('tchA'), 'schools/A/examKeys/e1')));
+  await assertFails(getDoc(doc(as('tch2'), 'schools/A/examKeys/e1')));
+  await assertSucceeds(getDoc(doc(as('tchA'), 'schools/A/attempts/a1')));
+  await assertFails(getDoc(doc(as('tch2'), 'schools/A/attempts/a1')));
+});
+
+test('exam and student paper can be created atomically by an assigned teacher', async () => {
+  const d = as('tchA'), batch = writeBatch(d);
+  batch.set(doc(d, 'schools/A/exams/e2'), { tenantId: 'A', classId: 'c1', published: false });
+  batch.set(doc(d, 'schools/A/exams/e2/paper/main'), { tenantId: 'A', questions: [] });
+  batch.set(doc(d, 'schools/A/examKeys/e2'), { tenantId: 'A', questions: [] });
+  await assertSucceeds(batch.commit());
+  await assertFails(setDoc(doc(as('tch2'), 'schools/A/exams/e3'), {
+    tenantId: 'A', classId: 'c1', published: false
+  }));
+});
+
+test('restore approval can transition once from approved to applied', async () => {
+  await assertSucceeds(setDoc(doc(as('admA'), 'schools/A/restoreJobs/r2'), {
+    tenantId: 'A', status: 'pending-approval', requestedBy: 'admA'
+  }));
+  await assertSucceeds(updateDoc(doc(as('prA'), 'schools/A/restoreJobs/r2'), {
+    status: 'approved', approvedBy: 'prA'
+  }));
+  await assertSucceeds(updateDoc(doc(as('prA'), 'schools/A/restoreJobs/r2'), {
+    status: 'applied', approvedBy: 'prA'
+  }));
+  await assertFails(updateDoc(doc(as('prA'), 'schools/A/restoreJobs/r2'), {
+    status: 'approved', approvedBy: 'prA'
+  }));
+});
