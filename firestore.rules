@@ -156,8 +156,10 @@ service cloud.firestore {
         allow read: if leadership(schoolId) || (member(schoolId) && resource.data.studentUid == request.auth.uid) || (member(schoolId) && (staffTeach(schoolId) || admin(schoolId)) && resource.data.teacherUid == request.auth.uid);
         allow create: if member(schoolId) && role(schoolId) == 'student' && inTenant(schoolId)
           && request.resource.data.studentUid == request.auth.uid && request.resource.data.score == null
+          && request.resource.data.studentId in get(mdoc(schoolId)).data.get('linkedStudentIds', [])
           && exists(/databases/$(database)/documents/schools/$(schoolId)/homework/$(request.resource.data.assignmentId))
           && get(/databases/$(database)/documents/schools/$(schoolId)/homework/$(request.resource.data.assignmentId)).data.status == 'published'
+          && request.resource.data.teacherUid == get(/databases/$(database)/documents/schools/$(schoolId)/homework/$(request.resource.data.assignmentId)).data.teacherUid
           && inClass(get(/databases/$(database)/documents/schools/$(schoolId)/homework/$(request.resource.data.assignmentId)).data.classId);
         allow update: if member(schoolId) && sameTenantUpdate(schoolId) && (
           ((staffTeach(schoolId) || admin(schoolId)) && resource.data.teacherUid == request.auth.uid
