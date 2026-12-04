@@ -9,12 +9,12 @@ let env;
 before(async () => { env = await initializeTestEnvironment({ projectId: 'scholarsuite-rules', firestore: { rules: readFileSync('firestore.rules', 'utf8'), host: '127.0.0.1', port: 8080 } }); });
 after(() => env.cleanup());
 const seed = async () => env.withSecurityRulesDisabled(async ctx => { const d = ctx.firestore(); const m = (s, u, role, extra = {}) => setDoc(doc(d, `schools/${s}/members/${u}`), { tenantId: s, active: true, role, assignedClasses: [], ...extra });
-  await m('A', 'admA', 'schoolAdmin'); await m('A', 'tchA', 'subjectTeacher', { assignedClasses: ['c1'] }); await m('A', 'tch2', 'subjectTeacher', { assignedClasses: ['c9'] }); await m('A', 'prA', 'principal'); await m('A', 'stuA', 'student', { linkedStudentIds: ['s1'] }); await m('A', 'bursA', 'bursar'); await m('B', 'admB', 'schoolAdmin');
+  await m('A', 'admA', 'schoolAdmin'); await m('A', 'tchA', 'subjectTeacher', { assignedClasses: ['c1'] }); await m('A', 'tch2', 'subjectTeacher', { assignedClasses: ['c9'] }); await m('A', 'prA', 'principal'); await m('A', 'stuA', 'student', { linkedStudentIds: ['s1'], assignedClasses: ['c1'] }); await m('A', 'bursA', 'bursar'); await m('B', 'admB', 'schoolAdmin');
   await setDoc(doc(d, 'platformOwners/owner'), { ok: true });
   await setDoc(doc(d, 'schools/A'), { tenantId: 'A', status: 'active', ownerUid: 'admA', subscription: { package: 'standard', features: ['*'] } });
   await setDoc(doc(d, 'schools/A/students/s1'), { tenantId: 'A', classId: 'c1', authUid: 'stuA', parentUids: ['parA'] });
   await setDoc(doc(d, 'schools/A/scores/sc1'), { tenantId: 'A', classId: 'c1', studentId: 's1', locked: true, history: [], studentUid: 'stuA', authUid: 'stuA' });
-  await setDoc(doc(d, 'schools/A/scores/sc2'), { tenantId: 'A', classId: 'c1', locked: false, history: [] }); });
+  await setDoc(doc(d, 'schools/A/scores/sc2'), { tenantId: 'A', classId: 'c1', locked: false, history: [] });\n  await setDoc(doc(d, 'schools/A/exams/e1'), { tenantId: 'A', classId: 'c1', published: true });\n  await setDoc(doc(d, 'schools/A/homework/h1'), { tenantId: 'A', classId: 'c1', teacherUid: 'tchA', status: 'published' }); });
 beforeEach(async () => { await env.clearFirestore(); await seed(); });
 const as = u => env.authenticatedContext(u).firestore();
 
@@ -50,7 +50,7 @@ test('student reads own locked score only; cannot read CBT question bank', async
 });
 test('student attempt cannot set its own marks', async () => {
   await assertFails(setDoc(doc(as('stuA'), 'schools/A/attempts/a1'), { tenantId: 'A', studentUid: 'stuA', autoScore: 100 }));
-  await assertSucceeds(setDoc(doc(as('stuA'), 'schools/A/attempts/a2'), { tenantId: 'A', studentUid: 'stuA', answers: {} }));
+  await assertSucceeds(setDoc(doc(as('stuA'), 'schools/A/attempts/a2'), { tenantId: 'A', examId: 'e1', studentUid: 'stuA', answers: {} }));
   await assertFails(updateDoc(doc(as('stuA'), 'schools/A/attempts/a2'), { finalScore: 100 }));
   await assertSucceeds(updateDoc(doc(as('stuA'), 'schools/A/attempts/a2'), { answers: { q1: 'A' } }));
 });
@@ -125,10 +125,10 @@ test('student cannot see published results of an attempt until published; resell
 
 test('submission creation and access require active student membership', async () => {
   await assertFails(setDoc(doc(as('outsider'), 'schools/A/submissions/s1'), {
-    tenantId: 'A', studentUid: 'outsider', score: null, classId: 'c1'
+    tenantId: 'A', assignmentId: 'h1', studentUid: 'outsider', studentId: 's1', score: null
   }));
   await assertSucceeds(setDoc(doc(as('stuA'), 'schools/A/submissions/s2'), {
-    tenantId: 'A', studentUid: 'stuA', score: null, classId: 'c1'
+    tenantId: 'A', assignmentId: 'h1', studentUid: 'stuA', studentId: 's1', score: null
   }));
 });
 
