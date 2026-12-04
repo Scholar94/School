@@ -122,3 +122,50 @@ test('student cannot see published results of an attempt until published; resell
   await assertFails(getDoc(doc(as('stuA'), 'schools/A/attemptResults/r1')));
   await assertFails(getDoc(doc(as('rep1'), 'schools/A/students/s1')));
 });
+
+test('submission creation and access require active student membership', async () => {
+  await assertFails(setDoc(doc(as('outsider'), 'schools/A/submissions/s1'), {
+    tenantId: 'A', studentUid: 'outsider', score: null, classId: 'c1'
+  }));
+  await assertSucceeds(setDoc(doc(as('stuA'), 'schools/A/submissions/s2'), {
+    tenantId: 'A', studentUid: 'stuA', score: null, classId: 'c1'
+  }));
+});
+
+test('borrower cannot read a loan in a school without active membership', async () => {
+  await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'schools/A/loans/l1'), {
+    tenantId: 'A', borrowerUid: 'stuA', copyId: 'book1'
+  }));
+  await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'schools/A/loans/l2'), {
+    tenantId: 'A', borrowerUid: 'outsider', copyId: 'book2'
+  }));
+  await assertSucceeds(getDoc(doc(as('stuA'), 'schools/A/loans/l1')));
+  await assertFails(getDoc(doc(as('outsider'), 'schools/A/loans/l2')));
+});
+
+test('parent message replies are restricted to school leadership or assigned staff', async () => {
+  await env.withSecurityRulesDisabled(async c => {
+    const d = c.firestore();
+    await setDoc(doc(d, 'schools/A/members/parA'), {
+      tenantId: 'A', active: true, role: 'parent', assignedClasses: []
+    });
+    await setDoc(doc(d, 'schools/A/parentMessages/m1'), {
+      tenantId: 'A', parentUid: 'parA', senderUid: 'parA', classId: 'c1',
+      status: 'open', replies: [], body: 'Question'
+    });
+  });
+  const reply = { byUid: 'tchA', text: 'We will follow up.' };
+  await assertFails(updateDoc(doc(as('parA'), 'schools/A/parentMessages/m1'), {
+    replies: [reply], status: 'replied', updatedAt: Date.now()
+  }));
+  await assertSucceeds(updateDoc(doc(as('tchA'), 'schools/A/parentMessages/m1'), {
+    replies: [reply], status: 'replied', updatedAt: Date.now()
+  }));
+});
+
+test('issued bills cannot be edited after creation', async () => {
+  await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'schools/A/bills/b1'), {
+    tenantId: 'A', studentId: 's1', netMinor: 50000, status: 'issued'
+  }));
+  await assertFails(updateDoc(doc(as('bursA'), 'schools/A/bills/b1'), { netMinor: 1 }));
+});
