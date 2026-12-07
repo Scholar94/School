@@ -66,7 +66,7 @@ FORM['bill-gen'] = async f => {
   guard(); const st = window.__fin.structs.find(s => s.id === f.elements.structId.value); if (!st) throw new Error('Choose a fee structure.');
   const pct = Number(f.elements.discount.value || 0), label = f.elements.label.value.trim(), count = Number(f.elements.count.value || 1), disc = pct > 0 ? [{ type: 'percentBps', value: Math.round(pct * 100), label: label || 'Discount' }] : [];
   const students = await studentsFor(st.classId); if (!students.length) throw new Error('This class has no students.'); let made = 0, skipped = 0;
-  for (const s of students) { const bill = generateBill(s, st, disc, []), plan = count > 1 ? instalmentPlan(bill.netMinor, count, Date.now() + 30 * 864e5) : null;
+  for (const s of students) { const bill = generateBill(s, st, disc, window.__fin.bills), plan = count > 1 ? instalmentPlan(bill.netMinor, count, Date.now() + 30 * 864e5) : null;
     try { await S.api.create(`${base('bills')}/${docId(`${st.session}_${st.term}_${st.id}_${s.id}`)}`, { tenantId: sid(), ...bill, structureId: st.id, classId: st.classId, instalments: plan }, { serverTime: ['createdAt'] }); made++; } catch (e) { if (e.status === 409) skipped++; else throw e; } }
   await audit('bills.generate', st.id, { made, skipped }); toast(`${made} bill(s) generated${skipped ? `, ${skipped} already existed` : ''}.`); await refresh();
 };
@@ -83,10 +83,15 @@ FORM['bill-single'] = async f => {
 };
 FORM['pay-add'] = async f => {
   guard(); const { bills, pays } = window.__fin, bill = bills.find(b => b.id === f.elements.billId.value); if (!bill) throw new Error('No outstanding bill selected.');
-  const r = recordPayment(bill, pays.filter(p => p.billId === bill.id), { ref: f.elements.ref.value.trim(), amountMinor: toMinor(f.elements.amount.value, cur()), method: f.elements.method.value, verifiedBy: uid() });
+  const ref = f.elements.ref.value.trim();
+  if (!ref) throw new Error('Enter a payment reference.');
+  const paymentPath = `${base('payments')}/${docId(ref)}`;
+  if (await S.api.get(paymentPath)) throw new Error('Duplicate payment reference');
+  const r = recordPayment(bill, pays, { ref, amountMinor: toMinor(f.elements.amount.value, cur()), method: f.elements.method.value, verifiedBy: uid() });
   const receiptNo = 'RC-' + Date.now().toString(36).toUpperCase() + rid().slice(0, 3).toUpperCase();
-  try { await S.api.create(`${base('payments')}/${docId(r.payment.ref)}`, { tenantId: sid(), billId: bill.id, studentId: bill.studentId, ref: r.payment.ref, amountMinor: r.payment.amountMinor, method: r.payment.method, status: 'verified', verifiedBy: uid(), receiptNo }, { serverTime: ['at'] }); } catch (e) { throw new Error(e.status === 409 ? 'A payment with that reference already exists.' : e.message); }
-  await audit('payment.record', r.payment.ref, { amountMinor: r.payment.amountMinor }); toast(`Payment recorded. Receipt ${receiptNo}. Balance ${money(r.balanceMinor)}.`); await refresh();
+  try { await S.api.create(paymentPath, { tenantId: sid(), billId: bill.id, studentId: bill.studentId, ref, amountMinor: r.payment.amountMinor, method: r.payment.method, status: 'verified', verifiedBy: uid(), receiptNo }, { serverTime: ['at'] }); }
+  catch (e) { throw new Error(e.status === 409 ? 'Duplicate payment reference' : e.message); }
+  await audit('payment.record', ref, { amountMinor: r.payment.amountMinor }); toast(`Payment recorded. Receipt ${receiptNo}. Balance ${money(r.balanceMinor)}.`); await refresh();
 };
 FORM['exp-add'] = async f => { guard(); await S.api.create(`${base('expenses')}/${rid()}`, { tenantId: sid(), category: f.elements.category.value, description: f.elements.description.value.trim(), amountMinor: toMinor(f.elements.amount.value, cur()), by: uid() }, { serverTime: ['at'] }); toast('Expense added.'); refresh(); };
 FORM['fin-doc'] = async f => {
