@@ -348,12 +348,16 @@ FORM['owner-school-add'] = async f => {
   const sc = registerSchool({ name: v('ownName'), type: v('ownType'), country: v('ownCountry'), currency: v('ownCurrency'), timezone: v('ownTimezone'), adminEmail: v('ownAdminEmail') }, new Set(Object.keys(window.__schools || {})));
   const pkg = v('ownPackage') || 'standard';
   const { id, createdAt, ...rest } = sc;
+  const inviteCode = rid().toUpperCase();
+  const adminEmail = sc.adminEmail.toLowerCase();
   const sub = { package: pkg, status: 'active', expiresAt: Date.now() + 365 * 864e5, graceDays: 7, features: featuresFor({ package: pkg }) };
   await S.api.commit([
-    S.api.write(`schools/${id}`, { ...rest, tenantId: id, ownerUid: uid(), status: 'active', subscription: sub, currentSession: '', currentTerm: 1 }, { mustNotExist: true, serverTime: ['createdAt'] }),
-    S.api.write(`platformAudit/${rid()}`, { at: Date.now(), by: uid(), role: 'platformOwner', action: 'school.create-direct', target: id })
+    S.api.write(`schools/${id}`, { ...rest, adminEmail, tenantId: id, ownerUid: uid(), status: 'active', subscription: sub, currentSession: '', currentTerm: 1 }, { mustNotExist: true, serverTime: ['createdAt'] }),
+    S.api.write(`schools/${id}/invites/${inviteCode}`, { tenantId: id, email: adminEmail, role: 'schoolAdmin', classIds: [], studentIds: [], used: false, ownerIssued: true, createdBy: uid() }, { mustNotExist: true, serverTime: ['createdAt'] }),
+    S.api.write(`platformAudit/${rid()}`, { at: Date.now(), by: uid(), role: 'platformOwner', action: 'school.create-direct', target: id, detail: { adminEmail, inviteCode } })
   ]);
-  toast(`School "${sc.name}" created (ID: ${id}).`); refresh();
+  toast(`School "${sc.name}" created. School ID: ${id}. Admin invitation code: ${inviteCode}. Send both to ${adminEmail}; the admin can join after signing up and verifying that email.`);
+  refresh();
 };
 FORM['platform-config'] = async f => {
   await S.api.set('platform/config', {
