@@ -128,7 +128,7 @@ service cloud.firestore {
         allow get: if signedIn();
         allow list: if admin(schoolId);
         allow create: if (admin(schoolId) && inTenant(schoolId) && request.resource.data.used == false)
-          || (isOwner() && get(sdoc(schoolId)).data.ownerUid == request.auth.uid
+          || (isOwner() && getAfter(sdoc(schoolId)).data.ownerUid == request.auth.uid
             && inTenant(schoolId) && request.resource.data.role == 'schoolAdmin'
             && request.resource.data.email is string && request.resource.data.classIds == []
             && request.resource.data.studentIds == [] && request.resource.data.used == false
