@@ -5,6 +5,7 @@
  * Optional: MAX_UPLOAD_MB (default 4, hard cap 20), DEFAULT_SCHOOL_QUOTA_MB (default 500), QUOTA_MB_<schoolId>.
  * Quotas: Apps Script has daily URL-fetch, runtime and Drive-write limits that differ by account type. Check Google's current quota page.
  */
+var RESPONSE_NONCE_ = '';
 var UPLOAD_ROLES_ = [
   'schoolAdmin', 'principal', 'vicePrincipal', 'headOfDepartment',
   'classTeacher', 'subjectTeacher', 'examOfficer', 'librarian',
@@ -28,7 +29,9 @@ function doPost(e) {
   try {
     locked = lock.tryLock(10000);
     if (!locked) throw new Error('Upload service is busy; retry shortly');
-    var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    var raw = e && e.parameter && e.parameter.payload ? e.parameter.payload : ((e && e.postData && e.postData.contents) || '{}');
+    var body = JSON.parse(raw);
+    RESPONSE_NONCE_ = String(body.requestNonce || '');
     var user = verifyFirebaseToken_(body.idToken);
     var schoolId = cleanId_(body.schoolId, 'schoolId');
     var m = verifyMembership_(schoolId, user.localId, body.idToken);
@@ -170,7 +173,22 @@ function safeFolderName_(value) {
   return String(value || 'General').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 80) || 'General';
 }
 function json_(obj) {
-  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+  // Return through HtmlService so the GitHub Pages client can receive the result
+  // via postMessage without reading Google's cross-origin ContentService redirect.
+  var packet = {
+    channel: 'scholarsuite-drive',
+    nonce: RESPONSE_NONCE_,
+    result: obj
+  };
+  var encoded = JSON.stringify(packet)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026');
+  var html = '<!doctype html><html><head><meta charset="utf-8"></head><body><script>' +
+    'parent.postMessage(' + encoded + ', "*");' +
+    '</script></body></html>';
+  return HtmlService.createHtmlOutput(html)
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
 /**
