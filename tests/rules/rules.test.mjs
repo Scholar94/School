@@ -12,6 +12,7 @@ const seed = async () => env.withSecurityRulesDisabled(async ctx => { const d = 
   await m('A', 'admA', 'schoolAdmin'); await m('A', 'tchA', 'subjectTeacher', { assignedClasses: ['c1'] }); await m('A', 'tch2', 'subjectTeacher', { assignedClasses: ['c9'] }); await m('A', 'prA', 'principal'); await m('A', 'stuA', 'student', { linkedStudentIds: ['s1'] }); await m('A', 'bursA', 'bursar'); await m('B', 'admB', 'schoolAdmin');
   await setDoc(doc(d, 'platformOwners/owner'), { ok: true });
   await setDoc(doc(d, 'schools/A'), { tenantId: 'A', status: 'active', ownerUid: 'admA', subscription: { package: 'standard', features: ['*'] } });
+  await setDoc(doc(d, 'schools/C'), { tenantId: 'C', status: 'active', ownerUid: 'owner', subscription: { package: 'standard', expiresAt: Date.now() + 1e9, features: ['*'] } });
   await setDoc(doc(d, 'schools/A/students/s1'), { tenantId: 'A', classId: 'c1', authUid: 'stuA', parentUids: ['parA'] });
   await setDoc(doc(d, 'schools/A/scores/sc1'), { tenantId: 'A', classId: 'c1', studentId: 's1', locked: true, history: [], studentUid: 'stuA', authUid: 'stuA' });
   await setDoc(doc(d, 'schools/A/scores/sc2'), { tenantId: 'A', classId: 'c1', locked: false, history: [] }); });
@@ -121,4 +122,21 @@ test('student cannot see published results of an attempt until published; resell
   await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'schools/A/attemptResults/r1'), { tenantId: 'A', studentUid: 'stuA', finalScore: 5, published: false }));
   await assertFails(getDoc(doc(as('stuA'), 'schools/A/attemptResults/r1')));
   await assertFails(getDoc(doc(as('rep1'), 'schools/A/students/s1')));
+});
+
+test('platform owner can issue a schoolAdmin invite and verified invitee is linked automatically', async () => {
+  const ownerDb = env.authenticatedContext('owner', { email: 'owner@x.com', email_verified: true }).firestore();
+  await assertSucceeds(setDoc(doc(ownerDb, 'schools/C/invites/ADMIN123'), {
+    tenantId: 'C', email: 'newadmin@x.com', role: 'schoolAdmin',
+    classIds: [], studentIds: [], used: false, ownerIssued: true, createdBy: 'owner'
+  }));
+  const adminDb = env.authenticatedContext('newadmin', { email: 'newadmin@x.com', email_verified: true }).firestore();
+  const batch = writeBatch(adminDb);
+  batch.set(doc(adminDb, 'schools/C/members/newadmin'), {
+    tenantId: 'C', active: true, role: 'schoolAdmin', assignedClasses: [],
+    linkedStudentIds: [], email: 'newadmin@x.com', authUid: 'newadmin', inviteCode: 'ADMIN123'
+  });
+  batch.update(doc(adminDb, 'schools/C/invites/ADMIN123'), { used: true, usedBy: 'newadmin' });
+  batch.set(doc(adminDb, 'userSchools/newadmin'), { schoolId: 'C', role: 'schoolAdmin' });
+  await assertSucceeds(batch.commit());
 });
