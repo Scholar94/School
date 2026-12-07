@@ -185,7 +185,7 @@ function json_(obj) {
     .replace(/>/g, '\\u003e')
     .replace(/&/g, '\\u0026');
   var html = '<!doctype html><html><head><meta charset="utf-8"></head><body><script>' +
-    'parent.postMessage(' + encoded + ', "*");' +
+    'window.top.postMessage(' + encoded + ', "*");' +
     '</script></body></html>';
   return HtmlService.createHtmlOutput(html)
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
