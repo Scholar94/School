@@ -51,8 +51,24 @@ service cloud.firestore {
       function mine(sid) { return member(schoolId) && sid in get(mdoc(schoolId)).data.get('linkedStudentIds', []); }
       function inClass(c) { return member(schoolId) && c in get(mdoc(schoolId)).data.get('assignedClasses', []); }
       allow read: if memberRaw(schoolId) || isOwner();
-      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid && request.resource.data.status == 'pending'
-        && request.resource.data.tenantId == schoolId && !('subscription' in request.resource.data) && !('resellerId' in request.resource.data);
+      allow create: if (
+        // Platform Owner direct registration: only a verified owner record may create an active school with a plan.
+        isOwner() && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.status == 'active'
+        && request.resource.data.tenantId == schoolId
+        && request.resource.data.subscription is map
+        && request.resource.data.subscription.status == 'active'
+        && request.resource.data.subscription.package is string
+        && request.resource.data.subscription.expiresAt is int
+        && !('resellerId' in request.resource.data)
+      ) || (
+        // Public school registration remains pending and cannot assign its own plan or reseller.
+        signedIn() && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.tenantId == schoolId
+        && !('subscription' in request.resource.data)
+        && !('resellerId' in request.resource.data)
+      );
       // School admins edit profile only. Status, subscription, reseller and limits belong to the platform owner.
       allow update: if isOwner() || (admin(schoolId) && onlyChanges(['name','logoUrl','logoFileId','address','contact','website','branding','motto','policies','gradingScheme','assessmentScheme','locale','currentSession','currentTerm','timezone','remarkTemplates','customFields']));
       allow delete: if false;
