@@ -15,25 +15,69 @@ const toB64 = buf => {
   return btoa(s);
 };
 
-let activeXhr = null;
-export function abortUpload() { if (activeXhr) { activeXhr.abort(); activeXhr = null; } }
+let activeGatewayRequest = null;
+export function abortUpload() {
+  if (activeGatewayRequest) {
+    activeGatewayRequest.abort();
+    activeGatewayRequest = null;
+  }
+}
 
-export const gwCall = (body, onProgress) => new Promise((res, rej) => {
+/**
+ * Google Apps Script ContentService responses redirect across origins and cannot
+ * reliably be read by XHR/fetch from GitHub Pages. Submit through a hidden iframe
+ * and return the result to this page with postMessage instead.
+ */
+export const gwCall = (body, onProgress) => new Promise((resolve, reject) => {
   const url = driveGatewayUrl();
-  if (!url) return rej(new Error('The Drive gateway is not configured.'));
-  const xhr = new XMLHttpRequest();
-  activeXhr = xhr;
-  xhr.open('POST', url);
-  xhr.setRequestHeader('Content-Type', 'text/plain;charset=utf-8');
-  xhr.upload.onprogress = e => onProgress?.(e.loaded / (e.total || 1) * 100);
-  xhr.onload = () => {
-    if (activeXhr === xhr) activeXhr = null;
-    try { res(JSON.parse(xhr.responseText)); }
-    catch { rej(new Error('The Drive gateway returned an unreadable response.')); }
+  if (!url) return reject(new Error('The Drive gateway is not configured.'));
+  const nonce = crypto.randomUUID();
+  const frameName = 'ss-drive-' + nonce.replace(/-/g, '');
+  const frame = document.createElement('iframe');
+  frame.name = frameName;
+  frame.style.display = 'none';
+  frame.setAttribute('aria-hidden', 'true');
+  const form = document.createElement('form');
+  form.method = 'POST';
+  form.action = url;
+  form.target = frameName;
+  form.enctype = 'application/x-www-form-urlencoded';
+  form.style.display = 'none';
+  const field = document.createElement('input');
+  field.type = 'hidden';
+  field.name = 'payload';
+  field.value = JSON.stringify({ ...body, requestNonce: nonce });
+  form.appendChild(field);
+
+  let settled = false;
+  const cleanup = () => {
+    window.removeEventListener('message', onMessage);
+    clearTimeout(timer);
+    form.remove();
+    frame.remove();
+    if (activeGatewayRequest?.nonce === nonce) activeGatewayRequest = null;
   };
-  xhr.onerror = () => { if (activeXhr === xhr) activeXhr = null; rej(new Error('Could not reach the Drive gateway.')); };
-  xhr.onabort = () => { if (activeXhr === xhr) activeXhr = null; rej(new Error('Upload cancelled.')); };
-  xhr.send(JSON.stringify(body));
+  const finish = (fn, value) => {
+    if (settled) return;
+    settled = true;
+    cleanup();
+    fn(value);
+  };
+  const onMessage = event => {
+    if (event.source !== frame.contentWindow || !event.data || event.data.channel !== 'scholarsuite-drive' || event.data.nonce !== nonce) return;
+    onProgress?.(100);
+    finish(resolve, event.data.result);
+  };
+  const timer = setTimeout(() => finish(reject, new Error('The Drive gateway did not respond in time. Check the Apps Script deployment and try again.')), 120000);
+  activeGatewayRequest = {
+    nonce,
+    abort() { finish(reject, new Error('Upload cancelled.')); }
+  };
+  window.addEventListener('message', onMessage);
+  document.body.append(frame, form);
+  onProgress?.(5);
+  try { form.submit(); }
+  catch (error) { finish(reject, new Error('Could not submit the request to the Drive gateway: ' + (error.message || error))); }
 });
 
 const LOCAL_STORE_KEY = 'ss-local-files';
