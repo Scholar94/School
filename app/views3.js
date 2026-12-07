@@ -66,8 +66,12 @@ FORM['bill-gen'] = async f => {
   guard(); const st = window.__fin.structs.find(s => s.id === f.elements.structId.value); if (!st) throw new Error('Choose a fee structure.');
   const pct = Number(f.elements.discount.value || 0), label = f.elements.label.value.trim(), count = Number(f.elements.count.value || 1), disc = pct > 0 ? [{ type: 'percentBps', value: Math.round(pct * 100), label: label || 'Discount' }] : [];
   const students = await studentsFor(st.classId); if (!students.length) throw new Error('This class has no students.'); let made = 0, skipped = 0;
-  for (const s of students) { const bill = generateBill(s, st, disc, window.__fin.bills), plan = count > 1 ? instalmentPlan(bill.netMinor, count, Date.now() + 30 * 864e5) : null;
-    try { await S.api.create(`${base('bills')}/${docId(`${st.session}_${st.term}_${st.id}_${s.id}`)}`, { tenantId: sid(), ...bill, structureId: st.id, classId: st.classId, instalments: plan }, { serverTime: ['createdAt'] }); made++; } catch (e) { if (e.status === 409) skipped++; else throw e; } }
+  for (const s of students) {
+    const alreadyBilled = window.__fin.bills.some(b => b.studentId === s.id && b.session === st.session && b.term === st.term && b.structureName === st.name);
+    if (alreadyBilled) { skipped++; continue; }
+    const bill = generateBill(s, st, disc, window.__fin.bills), plan = count > 1 ? instalmentPlan(bill.netMinor, count, Date.now() + 30 * 864e5) : null;
+    try { await S.api.create(`${base('bills')}/${docId(`${st.session}_${st.term}_${st.id}_${s.id}`)}`, { tenantId: sid(), ...bill, structureId: st.id, classId: st.classId, instalments: plan }, { serverTime: ['createdAt'] }); made++; } catch (e) { if (e.status === 409) skipped++; else throw e; }
+  }
   await audit('bills.generate', st.id, { made, skipped }); toast(`${made} bill(s) generated${skipped ? `, ${skipped} already existed` : ''}.`); await refresh();
 };
 FORM['bill-single'] = async f => {
