@@ -48,7 +48,7 @@ jobs:
             projectId: process.env.FIREBASE_PROJECT_ID,
             driveUploadUrl: process.env.DRIVE_UPLOAD_URL
           };
-          writeFileSync('firebase-config.js', 'window.SS_CONFIG = ' + JSON.stringify(config) + ';\\n');
+          writeFileSync('firebase-config.js', 'window.SS_CONFIG = ' + JSON.stringify(config) + ';\n');
           NODE
 
       - name: Verify static app entry points
