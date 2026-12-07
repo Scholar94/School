@@ -64,7 +64,7 @@ export const gwCall = (body, onProgress) => new Promise((resolve, reject) => {
     fn(value);
   };
   const onMessage = event => {
-    if (event.source !== frame.contentWindow || !event.data || event.data.channel !== 'scholarsuite-drive' || event.data.nonce !== nonce) return;
+    if (!event.data || event.data.channel !== 'scholarsuite-drive' || event.data.nonce !== nonce) return;
     onProgress?.(100);
     finish(resolve, event.data.result);
   };
