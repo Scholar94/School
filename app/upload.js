@@ -99,6 +99,32 @@ export const schoolDriveCall = (body, onProgress) => new Promise((resolve, rejec
   try { form.submit(); } catch (e) { finish(reject, e); }
 });
 
+
+export async function connectSchoolDrive() {
+  if (!allowed('school.manage')) throw new Error('Only a school administrator can connect storage.');
+  const popup = window.open('about:blank', 'scholarsuite-school-drive', 'width=640,height=760');
+  if (!popup) throw new Error('Allow pop-ups for ScholarSuite, then try again.');
+  try {
+    const res = await schoolDriveCall({ action: 'connect-start', idToken: await S.api.idToken(), schoolId: sid() });
+    if (!res.ok || !res.authUrl) throw new Error(res.error || 'Could not start Google Drive connection.');
+    popup.location.href = res.authUrl;
+    return await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { window.removeEventListener('message', receive); reject(new Error('Google Drive connection timed out.')); }, 180000);
+      const receive = e => {
+        if (e.origin !== 'https://script.google.com' || e.data?.channel !== 'scholarsuite-school-drive') return;
+        clearTimeout(timer); window.removeEventListener('message', receive);
+        if (e.data.ok) resolve(true); else reject(new Error(e.data.error || 'Google Drive connection failed.'));
+      };
+      window.addEventListener('message', receive);
+    });
+  } catch (e) { try { popup.close(); } catch {} throw e; }
+}
+export async function getSchoolDriveConnectionStatus() {
+  const res = await schoolDriveCall({ action: 'connection-status', idToken: await S.api.idToken(), schoolId: sid() });
+  if (!res.ok) throw new Error(res.error || 'Could not check school Drive connection.');
+  return res;
+}
+
 const LOCAL_STORE_KEY = 'ss-local-files';
 const blobCache = new Map();
 export function clearBlobCache(fileDocId) {
