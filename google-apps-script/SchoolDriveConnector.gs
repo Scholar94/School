@@ -125,6 +125,7 @@ function connectionStatus_(body) {
 
 function uploadToSchoolDrive_(body) {
   var ctx = authorizeSchoolAction_(body);
+  if (!['schoolAdmin','principal','vicePrincipal','headOfDepartment','classTeacher','subjectTeacher','examOfficer','librarian','bursar','accountant','receptionist'].includes(ctx.member.role) && !(ctx.member.permissions && ctx.member.permissions.uploadFiles === true)) throw new Error('Your school role does not have upload permission.');
   var bytes = Utilities.base64Decode(String(body.base64 || ''));
   if (!bytes.length || bytes.length > 20 * 1024 * 1024) throw new Error('File is empty or exceeds 20 MB.');
   var token = accessToken_(ctx.connection);
@@ -143,7 +144,8 @@ function uploadToSchoolDrive_(body) {
 
 function downloadFromSchoolDrive_(body) {
   var ctx = authorizeSchoolAction_(body), token = accessToken_(ctx.connection);
-  var id = cleanDriveId_(body.driveFileId);
+  var fileRecord = verifyFileRecord_(ctx, body, false);
+  var id = cleanDriveId_(fileRecord.driveFileId);
   var res = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?alt=media', {
     headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true
   });
@@ -155,11 +157,16 @@ function downloadFromSchoolDrive_(body) {
 
 function deleteFromSchoolDrive_(body) {
   var ctx = authorizeSchoolAction_(body), token = accessToken_(ctx.connection);
-  var id = cleanDriveId_(body.driveFileId);
+  var fileRecord = verifyFileRecord_(ctx, body, true);
+  var id = cleanDriveId_(fileRecord.driveFileId);
   var res = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id), {
     method: 'delete', headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true
   });
   if (res.getResponseCode() !== 204 && res.getResponseCode() !== 200) throw new Error('Google Drive did not allow deletion of this file.');
+  var pid = required_(PropertiesService.getScriptProperties(), 'FIREBASE_PROJECT_ID');
+  var docUrl = 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(pid) + '/databases/(default)/documents/schools/' + encodeURIComponent(ctx.schoolId) + '/files/' + encodeURIComponent(cleanId_(body.fileDocId, 'fileDocId'));
+  var delDoc = UrlFetchApp.fetch(docUrl, { method: 'delete', headers: { Authorization: 'Bearer ' + body.idToken }, muteHttpExceptions: true });
+  if (delDoc.getResponseCode() !== 200) throw new Error('File was removed from Drive, but its ScholarSuite record could not be deleted. Contact your administrator.');
   return { ok: true };
 }
 
@@ -169,7 +176,21 @@ function authorizeSchoolAction_(body) {
   if (!member.active) throw new Error('School membership is inactive.');
   var connection = PropertiesService.getScriptProperties().getProperty('SCHOOL_DRIVE_' + schoolId);
   if (!connection) throw new Error('This school has not connected its Google Drive.');
-  return { user: user, schoolId: schoolId, connection: JSON.parse(connection) };
+  return { user: user, schoolId: schoolId, member: member, connection: JSON.parse(connection) };
+}
+
+
+function verifyFileRecord_(ctx, body, deleting) {
+  var fileDocId = cleanId_(body.fileDocId, 'fileDocId');
+  var pid = required_(PropertiesService.getScriptProperties(), 'FIREBASE_PROJECT_ID');
+  var url = 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(pid) + '/databases/(default)/documents/schools/' + encodeURIComponent(ctx.schoolId) + '/files/' + encodeURIComponent(fileDocId);
+  var res = UrlFetchApp.fetch(url, { headers: { Authorization: 'Bearer ' + body.idToken }, muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) throw new Error('You do not have permission to access this file record.');
+  var fields = JSON.parse(res.getContentText()).fields || {};
+  var driveId = fields.driveFileId && fields.driveFileId.stringValue;
+  if (!driveId || driveId !== String(body.driveFileId || driveId)) throw new Error('File record does not match the requested Drive file.');
+  if (deleting && ctx.member.role !== 'schoolAdmin' && ctx.member.role !== 'principal' && fields.ownerUid && fields.ownerUid.stringValue !== ctx.user.localId) throw new Error('Only the file owner or a school administrator can delete this file.');
+  return { driveFileId: driveId };
 }
 
 function accessToken_(connection) {
@@ -225,7 +246,9 @@ function verifyMembership_(schoolId, uid, idToken) {
   var res = UrlFetchApp.fetch(url, { headers: { Authorization: 'Bearer ' + idToken }, muteHttpExceptions: true });
   if (res.getResponseCode() !== 200) throw new Error('No active membership found for this school.');
   var f = (JSON.parse(res.getContentText()).fields || {});
-  return { active: !!(f.active && f.active.booleanValue), role: f.role && f.role.stringValue || '' };
+  var perms = {};
+  if (f.permissions && f.permissions.mapValue && f.permissions.mapValue.fields) Object.keys(f.permissions.mapValue.fields).forEach(function(k) { perms[k] = f.permissions.mapValue.fields[k].booleanValue === true; });
+  return { active: !!(f.active && f.active.booleanValue), role: f.role && f.role.stringValue || '', permissions: perms };
 }
 
 function response_(obj) {
