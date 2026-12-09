@@ -6,6 +6,8 @@ import { sha256, validateUpload, folderPath, resolveDriveFolderSegments, withFal
 import { idbStore } from './idb.js';
 
 export const driveGatewayUrl = () => window.SS_CONFIG?.driveUploadUrl && !/^YOUR_/.test(window.SS_CONFIG.driveUploadUrl) ? window.SS_CONFIG.driveUploadUrl : null;
+export const schoolDriveGatewayUrl = () => window.SS_CONFIG?.schoolDriveConnectorUrl || 'https://script.google.com/macros/s/AKfycbwwj8YT6HQRNcOXGxuJxl9ET8tsZNH2Zr3jmN7ySZqNCl37GxftsbhQtWSf3tE5FBWJsA/exec';
+export const selectedStorageProvider = () => S.school?.storage?.provider === 'school-google-drive' ? 'school-google-drive' : 'central-google-drive';
 export const formatBytes = b => b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(1) + ' KB' : (b / 1048576).toFixed(2) + ' MB';
 
 const toB64 = buf => {
@@ -80,6 +82,23 @@ export const gwCall = (body, onProgress) => new Promise((resolve, reject) => {
   catch (error) { finish(reject, new Error('Could not submit the request to the Drive gateway: ' + (error.message || error))); }
 });
 
+// Separate connector transport; the existing central gateway remains unchanged.
+export const schoolDriveCall = (body, onProgress) => new Promise((resolve, reject) => {
+  const url = schoolDriveGatewayUrl();
+  if (!url) return reject(new Error('The school Drive connector is not configured.'));
+  const nonce = crypto.randomUUID(), frameName = 'ss-school-drive-' + nonce.replace(/-/g, '');
+  const frame = document.createElement('iframe'); frame.name = frameName; frame.style.display = 'none';
+  const form = document.createElement('form'); form.method = 'POST'; form.action = url; form.target = frameName; form.enctype = 'application/x-www-form-urlencoded'; form.style.display = 'none';
+  const input = document.createElement('input'); input.type = 'hidden'; input.name = 'payload'; input.value = JSON.stringify({ ...body, requestNonce: nonce }); form.append(input);
+  let done = false;
+  const cleanup = () => { window.removeEventListener('message', receive); clearTimeout(timer); frame.remove(); form.remove(); };
+  const finish = (fn, value) => { if (done) return; done = true; cleanup(); fn(value); };
+  const receive = e => { if (e.data?.channel !== 'scholarsuite-drive' || e.data?.nonce !== nonce) return; onProgress?.(100); finish(resolve, e.data.result); };
+  const timer = setTimeout(() => finish(reject, new Error('School Drive connector timed out.')), 120000);
+  window.addEventListener('message', receive); document.body.append(frame, form); onProgress?.(5);
+  try { form.submit(); } catch (e) { finish(reject, e); }
+});
+
 const LOCAL_STORE_KEY = 'ss-local-files';
 const blobCache = new Map();
 export function clearBlobCache(fileDocId) {
@@ -119,7 +138,8 @@ export function schoolQuotaBytes() {
  */
 export async function uploadFileToDrive(file, meta = {}, { onProgress, dedupe = 'error' } = {}) {
   if (!file) throw new Error('Choose a file.');
-  if (!driveGatewayUrl()) throw new Error('The Drive gateway is not configured.');
+  const provider = selectedStorageProvider();
+  if (provider === 'central-google-drive' && !driveGatewayUrl()) throw new Error('The central Drive gateway is not configured.');
 
   const admin = allowed('school.manage');
   const existingFiles = await (admin ? q('files', { limit: 500 }) : q('files', { where: [['ownerUid', '==', S.user.uid]], limit: 500 })).catch(() => []);
@@ -158,26 +178,12 @@ export async function uploadFileToDrive(file, meta = {}, { onProgress, dedupe = 
 
   const adapter = withFallback(
     {
-      name: 'google-drive',
+      name: provider,
       async upload() {
-        const res = await gwCall({
-          idToken: await S.api.idToken(),
-          schoolId: sid(),
-          name: file.name,
-          mimeType: file.type,
-          base64: toB64(buf),
-          sha256: hash,
-          session: S.school?.currentSession || '',
-          term: 'Term ' + (S.school?.currentTerm || 1),
-          className: clsName,
-          subject: subName,
-          studentId: meta.studentId || '',
-          teacherUid: meta.teacherUid || '',
-          category: meta.category || 'other',
-          path: folderPath({ schoolId: sid() })
-        }, onProgress);
+        const payload = { idToken: await S.api.idToken(), schoolId: sid(), name: file.name, mimeType: file.type || 'application/octet-stream', base64: toB64(buf), sha256: hash, session: S.school?.currentSession || '', term: 'Term ' + (S.school?.currentTerm || 1), className: clsName, subject: subName, studentId: meta.studentId || '', teacherUid: meta.teacherUid || '', category: meta.category || 'other', path: folderPath({ schoolId: sid() }) };
+        const res = provider === 'school-google-drive' ? await schoolDriveCall({ ...payload, action: 'upload' }, onProgress) : await gwCall(payload, onProgress);
         if (!res.ok) throw new Error(res.error || 'Drive upload failed.');
-        return res;
+        return { ...res, store: provider };
       }
     },
     {
@@ -219,7 +225,8 @@ export async function uploadFileToDrive(file, meta = {}, { onProgress, dedupe = 
     subjectId: meta.subjectId || '',
     studentId: meta.studentId || '',
     audience: Array.isArray(meta.audience) ? meta.audience : [],
-    storage: res.store === 'local-fallback' ? 'local-fallback' : 'google-drive',
+    storage: res.store === 'local-fallback' ? 'local-fallback' : (res.store || 'google-drive'),
+    storageProvider: res.store === 'school-google-drive' ? 'school-google-drive' : 'central-google-drive',
     pendingDriveSync: res.store === 'local-fallback'
   };
   await S.api.create(`${base('files')}/${fId}`, record, { serverTime: ['createdAt'] });
@@ -239,7 +246,10 @@ export async function getProtectedFileBlobUrl(fileDocOrId) {
     if (!loc) throw new Error('Local fallback file is unavailable on this browser.');
     res = { ok: true, ...loc };
   } else {
-    res = await gwCall({ action: 'download', idToken: await S.api.idToken(), schoolId: sid(), fileDocId: id });
+    const fileDoc = typeof fileDocOrId === 'object' ? fileDocOrId : await S.api.get(base('files') + '/' + id);
+    if (!fileDoc) throw new Error('File record not found.');
+    const request = { action: 'download', idToken: await S.api.idToken(), schoolId: sid(), fileDocId: id, driveFileId: fileDoc.driveFileId, name: fileDoc.name };
+    res = fileDoc.storageProvider === 'school-google-drive' || fileDoc.storage === 'school-google-drive' ? await schoolDriveCall(request) : await gwCall(request);
     if (!res.ok) throw new Error(res.error || 'Could not load file.');
   }
   const bin = atob(res.base64);
@@ -267,7 +277,10 @@ export async function deleteDriveFile(fileDocOrId) {
     await S.api.remove(`${base('files')}/${id}`);
     await removeLocalFallback(id);
   } else {
-    const res = await gwCall({ action: 'delete', idToken: await S.api.idToken(), schoolId: sid(), fileDocId: id });
+    const fileDoc = typeof fileDocOrId === 'object' ? fileDocOrId : await S.api.get(base('files') + '/' + id);
+    if (!fileDoc) throw new Error('File record not found.');
+    const request = { action: 'delete', idToken: await S.api.idToken(), schoolId: sid(), fileDocId: id, driveFileId: fileDoc.driveFileId };
+    const res = fileDoc.storageProvider === 'school-google-drive' || fileDoc.storage === 'school-google-drive' ? await schoolDriveCall(request) : await gwCall(request);
     if (!res.ok) throw new Error(res.error || 'Delete failed.');
   }
   clearBlobCache(id);
