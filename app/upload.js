@@ -111,7 +111,7 @@ export async function connectSchoolDrive() {
     return await new Promise((resolve, reject) => {
       const timer = setTimeout(() => { window.removeEventListener('message', receive); reject(new Error('Google Drive connection timed out.')); }, 180000);
       const receive = e => {
-        if (e.origin !== 'https://script.google.com' || e.data?.channel !== 'scholarsuite-school-drive') return;
+        if (e.source !== popup || e.data?.channel !== 'scholarsuite-school-drive') return;
         clearTimeout(timer); window.removeEventListener('message', receive);
         if (e.data.ok) resolve(true); else reject(new Error(e.data.error || 'Google Drive connection failed.'));
       };
