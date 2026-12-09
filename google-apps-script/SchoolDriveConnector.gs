@@ -139,7 +139,7 @@ function uploadToSchoolDrive_(body) {
   });
   var data = JSON.parse(res.getContentText() || '{}');
   if (res.getResponseCode() < 200 || res.getResponseCode() >= 300) throw new Error(data.error && data.error.message || 'Google Drive upload failed.');
-  return { ok: true, fileId: data.id, name: data.name, mimeType: data.mimeType, size: Number(data.size || bytes.length), folderId: folderId, store: 'school-google-drive' };
+  return { ok: true, fileId: data.id, name: data.name, mimeType: data.mimeType, size: Number(data.size || bytes.length), sha256: String(body.sha256 || ''), folderId: folderId, store: 'school-google-drive' };
 }
 
 function downloadFromSchoolDrive_(body) {
