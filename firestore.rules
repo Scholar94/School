@@ -70,7 +70,7 @@ service cloud.firestore {
         && !('resellerId' in request.resource.data)
       );
       // School admins edit profile only. Status, subscription, reseller and limits belong to the platform owner.
-      allow update: if isOwner() || (admin(schoolId) && onlyChanges(['name','logoUrl','logoFileId','address','contact','website','branding','motto','policies','gradingScheme','assessmentScheme','locale','currentSession','currentTerm','timezone','remarkTemplates','customFields']));
+      allow update: if isOwner() || (admin(schoolId) && onlyChanges(['name','logoUrl','logoFileId','address','contact','website','branding','motto','policies','gradingScheme','assessmentScheme','locale','currentSession','currentTerm','timezone','remarkTemplates','customFields','storage']));
       allow delete: if false;
 
       match /members/{uid} {
