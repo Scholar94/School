@@ -130,6 +130,7 @@ function uploadToSchoolDrive_(body) {
   if (!bytes.length || bytes.length > 20 * 1024 * 1024) throw new Error('File is empty or exceeds 20 MB.');
   var token = accessToken_(ctx.connection);
   var folderId = String(body.folderId || ctx.connection.rootFolderId);
+  if (Object.values(ctx.connection.folders || {}).indexOf(folderId) === -1) throw new Error('The requested upload folder is not part of this school Drive.');
   var metadata = { name: safeName_(body.name), mimeType: String(body.mimeType || 'application/octet-stream'), parents: [folderId] };
   var boundary = 'ss_' + Utilities.getUuid().replace(/-/g, '');
   var bodyBytes = multipartBytes_(boundary, metadata, bytes);
@@ -189,7 +190,7 @@ function verifyFileRecord_(ctx, body, deleting) {
   var fields = JSON.parse(res.getContentText()).fields || {};
   var driveId = fields.driveFileId && fields.driveFileId.stringValue;
   if (!driveId || driveId !== String(body.driveFileId || driveId)) throw new Error('File record does not match the requested Drive file.');
-  if (deleting && ctx.member.role !== 'schoolAdmin' && ctx.member.role !== 'principal' && fields.ownerUid && fields.ownerUid.stringValue !== ctx.user.localId) throw new Error('Only the file owner or a school administrator can delete this file.');
+  if (deleting && ctx.member.role !== 'schoolAdmin' && ctx.member.role !== 'principal' && (!fields.ownerUid || fields.ownerUid.stringValue !== ctx.user.localId)) throw new Error('Only the file owner or a school administrator can delete this file.');
   return { driveFileId: driveId };
 }
 
