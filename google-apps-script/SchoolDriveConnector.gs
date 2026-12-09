@@ -109,7 +109,8 @@ function completeOAuth_(code, state) {
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
   } catch (err) {
     var msg = String(err && err.message || err).replace(/[<>&]/g, '');
-    return HtmlService.createHtmlOutput('<p>ScholarSuite Drive connection failed: ' + msg + '</p>');
+    var packet = JSON.stringify({ channel: 'scholarsuite-school-drive', ok: false, error: msg }).replace(/</g, '\\u003c');
+    return HtmlService.createHtmlOutput('<!doctype html><html><body><p>ScholarSuite Drive connection failed: ' + msg + '</p><script>try{if(window.opener)window.opener.postMessage(' + packet + ',"https://scholar94.github.io");}catch(e){}</script></body></html>');
   }
 }
 
