@@ -93,7 +93,7 @@ export const schoolDriveCall = (body, onProgress) => new Promise((resolve, rejec
   let done = false;
   const cleanup = () => { window.removeEventListener('message', receive); clearTimeout(timer); frame.remove(); form.remove(); };
   const finish = (fn, value) => { if (done) return; done = true; cleanup(); fn(value); };
-  const receive = e => { if (e.data?.channel !== 'scholarsuite-drive' || e.data?.nonce !== nonce) return; onProgress?.(100); finish(resolve, e.data.result); };
+  const receive = e => { if (e.source !== frame.contentWindow || e.data?.channel !== 'scholarsuite-drive' || e.data?.nonce !== nonce) return; onProgress?.(100); finish(resolve, e.data.result); };
   const timer = setTimeout(() => finish(reject, new Error('School Drive connector timed out.')), 120000);
   window.addEventListener('message', receive); document.body.append(frame, form); onProgress?.(5);
   try { form.submit(); } catch (e) { finish(reject, e); }
