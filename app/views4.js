@@ -302,8 +302,7 @@ FORM.settings = async f => {
     logoFileId,
     locale: v('locale'),
     timezone: v('timezone'),
-    remarkTemplates: v('templates').split('
-').map(x => x.trim()).filter(Boolean),
+    remarkTemplates: v('templates').split('\n').map(x => x.trim()).filter(Boolean),
     policies: { ...(S.school.policies || {}), dateFormat: f.elements.dateFormat?.value || 'medium', lateAfter: v('lateAfter'), loanDays: Number(v('loanDays')), maxLoans: Number(v('maxLoans')), finePerDayMinor: toMinor(v('fine'), S.school.currency), maxUploadMB: Math.min(20, Number(v('maxUploadMB'))), retentionDays: Number(v('retentionDays')) }
   };
   await S.api.update(sch(), patch); Object.assign(S.school, patch); applyBranding(); await audit('settings.update', sid()); toast('Settings saved.'); refresh();
