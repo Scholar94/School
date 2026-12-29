@@ -1,0 +1,80 @@
+# ScholarSuite international-readiness implementation status
+
+**Repository:** https://github.com/Scholar94/School  
+**Execution branch:** `codex/international-readiness-phase-1`  
+**Baseline:** `main` is retained; changes are additive and must be reviewed before merge.
+
+## Delivery rule
+
+Do not label the platform production-ready because source code exists or a mock test passes. Each capability needs implementation evidence, automated tests, staging evidence, operational documentation, and an owner action where credentials or external approvals are required. Never silently discard user data or claim a live integration was tested unless it was actually exercised.
+
+## Phase 1 — protect user data and establish a verifiable foundation
+
+- [x] Create a separate implementation branch; preserve `main`.
+- [x] Preserve permanently rejected or repeatedly failing offline writes in a recoverable failed-sync queue.
+- [x] Expose failed-operation listing and explicit retry methods to the app layer.
+- [x] Add unit tests for permanent failure retention, transient retry, retry exhaustion, and manual recovery.
+- [ ] Run the full Node and browser test suites.
+- [ ] Run Firestore rules tests in Firebase Emulator Suite and fix all failures.
+- [ ] Add CI checks for syntax, tests, rules, accessibility, dependency audit, and build artifacts.
+- [ ] Validate tenant isolation, role scope, school status, subscription expiry, and privileged writes against deployed rules.
+
+## Phase 2 — security and privacy
+
+- [ ] Threat-model authentication, tenant boundaries, privilege escalation, invitations, file access, exports, backups, and platform-owner functions.
+- [ ] Move privileged CBT timing, attempt creation, marking, score publication, payment confirmation, subscription activation, and audit writes to trusted server-side functions.
+- [ ] Add rate limiting, abuse protection, idempotency keys, replay protection, session revocation, secure headers, CSP, secret management, and security event monitoring.
+- [ ] Harden Apps Script iframe messaging with exact configured origin, source-window checks, per-request nonce validation, and tests. Never use wildcard postMessage targets for authenticated responses.
+- [ ] Add data inventory, lawful-basis/consent records where required, retention schedules, export, correction, deletion/anonymisation, and breach response procedures.
+- [ ] Verify applicable Nigeria NDPA obligations and assess GDPR/FERPA/COPPA applicability with qualified counsel; do not claim certification by documentation alone.
+
+## Phase 3 — CBT and question bank, including image questions
+
+- [ ] Support one or more image assets on question stems, every option, explanations, and shared passages.
+- [ ] Store media metadata: storage provider, stable file/document ID, MIME type, byte size, dimensions, checksum, alt text, caption, ownership, and tenant ID. Avoid fragile expiring URLs.
+- [ ] Add secure upload, preview, replace, remove, reorder, and server-side validation of actual file content and size.
+- [ ] Render image questions on desktop, tablet, and mobile; preserve images during navigation, saving, resuming, shuffling, printing, and review.
+- [ ] Add responsive sizing, tap-to-zoom/lightbox, keyboard-operable zoom, loading placeholders, broken-image recovery, descriptive alt text, and captions.
+- [ ] Add safe mathematical notation (MathJax/KaTeX), chemistry notation, tables, code snippets, and physics diagrams.
+- [ ] Add server-authoritative exam windows, attempt limits, autosave, reconnect/resume, idempotent submission, audit events, trusted marking, moderation, and immutable published results.
+- [ ] Test image-only stems, images in options, multiple images, large images, offline/reconnect, deleted media, permission denial, and cross-tenant media access.
+
+## Phase 4 — academic, LMS, and school operations
+
+- [ ] Complete admissions, enrolment, student records, staff HR, timetable, attendance, discipline, transport, hostel, inventory, procurement, library, certificates, alumni, and communications.
+- [ ] Complete curriculum mapping, lesson planning, assignments, submissions, rubrics, moderation, gradebooks, report cards, transcripts, promotion, graduation, and audit trails.
+- [ ] Add LMS learning paths, content delivery, discussions, quizzes, teacher feedback, parent visibility controls, and learning progress.
+- [ ] Add configurable grading and assessment policies for Nigeria and other supported jurisdictions without hard-coding one country's system.
+
+## Phase 5 — finance, SaaS, and integrations
+
+- [ ] Complete fee billing, invoices, receipts, discounts, scholarships, arrears, refunds, reconciliation, cashbook, budgeting, payroll, accounting exports, and immutable financial audit trails.
+- [ ] Integrate payment gateways through verified server-side webhooks, idempotency, reconciliation, and test/live environment separation. Never activate subscriptions based on client assertions.
+- [ ] Complete SaaS tenant provisioning, packages, entitlements, usage metering, quotas, reseller attribution, commissions, settlement, support, and platform audit.
+- [ ] Add opt-in integrations for email, SMS, WhatsApp, Google Workspace/Drive, calendars, and APIs with delivery status and retry handling.
+
+## Phase 6 — internationalisation, accessibility, and performance
+
+- [ ] Add translation dictionaries, locale-aware dates/numbers/currency, time zones, calendars, RTL layout, and per-school configuration.
+- [ ] Target WCAG 2.2 AA: keyboard access, visible focus, contrast, semantic structure, labels, error messaging, screen-reader announcements, reduced motion, and accessible charts.
+- [ ] Add query pagination, indexes, bounded listeners, caching, background jobs, bulk imports/exports, and load tests with documented capacity targets.
+- [ ] Define and test backup frequency, RPO/RTO, encryption, retention, restore drills, and disaster-recovery runbooks.
+
+## Phase 7 — release and operations
+
+- [ ] Add unit, integration, emulator, end-to-end, cross-browser, mobile, accessibility, security, load, backup/restore, and migration tests.
+- [ ] Add CI/CD, staging gates, release notes, rollback procedures, monitoring, alerting, error reporting, and operational dashboards.
+- [ ] Publish administrator, teacher, parent, student, developer, security, privacy, and deployment documentation.
+- [ ] Run a pilot with real schools and obtain acceptance sign-off before production launch.
+
+## Current change detail
+
+The previous offline queue removed operations after a permanent server rejection or five failed attempts. It now moves those records to `outbox-failed`, retaining their payload, path, retry count, and last error. The app layer exposes counts, inspection, and explicit retry. This is a data-preservation improvement, not a complete conflict-resolution system. Existing last-write-wins behaviour still needs a versioned concurrency strategy.
+
+## Release blockers still known
+
+- Firestore rules and integrations have not been verified against a live staging tenant in this execution.
+- Apps Script/Drive deployment, secrets, and exact origin allow-list require owner configuration.
+- Payment, messaging, and other third-party services require provider accounts and credentials.
+- CBT image rendering still needs end-to-end integration in the question editor, attempt renderer, review screens, and media access rules; this file does not claim that work is complete.
+- No production, compliance, or capacity certification is claimed.
