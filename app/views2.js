@@ -2,6 +2,7 @@ import { S, esc, slug, docId, toast, field, statusPill, tableHTML, heading } fro
 import { VIEWS, FORM, ACT, addNav, q, base, sid, guard, audit, sch, classList, subjList, studentsFor, scoped } from './views.js';
 import { allowed, refresh, memberForCan } from './main.js';
 import { shuffle, markAttempt, attemptStatus, startAttempt, integrityFlags } from '../core/cbt.js';
+import { questionImageAlt, isSupportedQuestionImage, removeMediaItem, moveMediaItem } from '../core/cbt-media.js';
 import { previewImport } from '../core/csv.js';
 import { qrSVG } from '../core/qrcode.js';
 import * as LN from '../core/lessonnote.js';
@@ -75,11 +76,27 @@ VIEWS.cbt = async () => {
   window.__cbt = { qs, sn, cn, exams };
   const gwReady = !!driveGatewayUrl();
   return heading('CBT & question bank', 'Questions need approval before they can be used in an exam. Browser monitoring records tab switches only; it cannot see activity outside the browser.')
-    + `<div class="panel"><h2 id="q-form-title">Add a question</h2><form data-form="q-add" novalidate><input type="hidden" name="qid" value=""><div class="inline-form">${field('Subject', 'subjectId', { options: subjects.length ? subjects.map(s => [s.id, s.name]) : [['', 'Create a subject first']] })}${field('Topic', 'topic', { required: false })}${field('Type', 'type', { options: TYPES })}${field('Difficulty', 'difficulty', { options: ['easy', 'medium', 'hard'] })}${field('Marks', 'marks', { type: 'number', value: 1, attrs: 'min="1"' })}${field('Negative marks', 'negative', { type: 'number', value: 0, attrs: 'min="0" step="any"' })}</div>${field('Question', 'text', { type: 'textarea' })}<div class="inline-form"><button class="btn" type="button" data-act="ai-q-draft">Suggest draft prompt (needs teacher review)</button></div><div class="inline-form">${field('Image or diagram URL (https, optional)', 'imageUrl', { required: false })}<div class="field"><label for="f-qImageFile">Or upload diagram to Drive</label><input id="f-qImageFile" name="imageFile" type="file" accept=".jpg,.jpeg,.png" ${gwReady ? '' : 'disabled'}></div></div>${field('Matching pairs (matching type only; one per line: left = right)', 'pairs', { type: 'textarea', required: false })}<div class="inline-form">${['A', 'B', 'C', 'D'].map(l => field('Option ' + l, 'opt' + l, { required: false })).join('')}</div><div class="inline-form">${field('Correct answer', 'answer', { required: false, hint: 'Multiple choice: A–D. True/false: True or False. Fill/short: the answer (use | between accepted alternatives).' })}<button class="btn primary" type="submit">Save question</button></div></form></div>`
+    + `<div class="panel"><h2 id="q-form-title">Add a question</h2><form data-form="q-add" novalidate><input type="hidden" name="qid" value=""><div class="inline-form">${field('Subject', 'subjectId', { options: subjects.length ? subjects.map(s => [s.id, s.name]) : [['', 'Create a subject first']] })}${field('Topic', 'topic', { required: false })}${field('Type', 'type', { options: TYPES })}${field('Difficulty', 'difficulty', { options: ['easy', 'medium', 'hard'] })}${field('Marks', 'marks', { type: 'number', value: 1, attrs: 'min="1"' })}${field('Negative marks', 'negative', { type: 'number', value: 0, attrs: 'min="0" step="any"' })}</div>${field('Question', 'text', { type: 'textarea' })}<div class="inline-form"><button class="btn" type="button" data-act="ai-q-draft">Suggest draft prompt (needs teacher review)</button></div><div class="inline-form">${field('Image or diagram URL (https, optional)', 'imageUrl', { required: false })}<div id="q-existing-media" class="field" aria-live="polite"></div><div class="field"><label for="f-qImageFile">Upload question images (select multiple)</label><input id="f-qImageFile" name="imageFiles" type="file" accept="image/jpeg,image/png" multiple ${gwReady ? '' : 'disabled'}><small class="hint">Multiple diagrams or photographs are supported.</small></div></div>${field('Matching pairs (matching type only; one per line: left = right)', 'pairs', { type: 'textarea', required: false })}<div class="inline-form">${['A', 'B', 'C', 'D'].map(l => field('Option ' + l, 'opt' + l, { required: false })).join('')}</div><div class="panel" style="padding:12px"><strong>Optional picture for each answer option</strong><div class="inline-form">${['A','B','C','D'].map(l => `<div class="field"><label for="f-qOptionImage${l}">Option ${l} picture</label><input id="f-qOptionImage${l}" name="optionImage${l}" type="file" accept="image/jpeg,image/png" ${gwReady ? '' : 'disabled'}></div>`).join('')}</div></div><div class="inline-form">${field('Correct answer', 'answer', { required: false, hint: 'Multiple choice: A–D. True/false: True or False. Fill/short: the answer (use | between accepted alternatives).' })}<button class="btn primary" type="submit">Save question</button></div></form></div>`
     + `<div class="panel"><h2>Bulk upload</h2><p class="hint">Columns: subject, topic, type, difficulty, question, optionA–D, answer, marks. <a href="templates/questions.csv" download>Template</a>. Preview first; nothing is saved until you confirm.</p><input type="file" accept=".csv" data-qimport aria-label="Question CSV"><div id="q-preview"></div></div>`
     + `<div class="panel"><h2>Question bank (${qs.length})</h2><div class="inline-form"><div class="field"><label for="f-qsearch">Filter questions</label><input id="f-qsearch" data-qsearch placeholder="Search text or topic"></div>${field('Subject filter', 'qsubj', { options: [['', 'All subjects'], ...subjects.map(s => [s.id, s.name])], required: false, attrs: 'data-qsubj' })}</div><div id="q-bank-table">${renderQTable(qs, sn)}</div></div>`
     + `<div class="panel"><h2>Create an exam</h2><form data-form="exam-add" novalidate><div class="inline-form">${field('Title', 'title')}${field('Subject', 'subjectId', { options: subjects.map(s => [s.id, s.name]) })}${field('Class', 'classId', { options: classes.map(c => [c.id, c.name]) })}${field('Duration (minutes)', 'durationMin', { type: 'number', value: 30, attrs: 'min="1"' })}${field('Questions', 'questionCount', { type: 'number', value: 10, attrs: 'min="1"' })}${field('Attempts allowed', 'maxAttempts', { type: 'number', value: 1, attrs: 'min="1"' })}</div><div class="inline-form">${field('Opens', 'opensAt', { type: 'datetime-local' })}${field('Closes', 'closesAt', { type: 'datetime-local' })}${field('Instructions', 'instructions', { required: false })}<div class="field"><label for="f-examMat">Reference material (Drive, optional)</label><input id="f-examMat" name="materialFile" type="file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" ${gwReady ? '' : 'disabled'}></div><label style="display:flex;align-items:center;gap:6px;padding:8px 0"><input type="checkbox" name="isPractice" value="1"> Practice quiz</label><button class="btn primary" type="submit">Build exam from approved questions</button></div></form></div>`
     + `<div class="panel"><h2>Exams</h2>${tableHTML(['Title', 'Class', 'Window', 'Questions', 'Status', ''], exams.map(e => `<tr><td>${esc(e.title)}${e.isPractice ? ' <span class="badge-pill">practice</span>' : ''}${e.materialFileId ? `<div>${inlineFileChip({ id: e.materialFileId, name: e.materialName || 'Reference' })}</div>` : ''}</td><td>${esc(cn[e.classId] || e.classId)}</td><td>${esc(fmtDate(e.opensAt))} → ${esc(fmtDate(e.closesAt))}</td><td>${e.questionCount}</td><td>${statusPill(e.published ? 'published' : 'draft')}</td><td><button class="btn" data-act="exam-toggle" data-id="${esc(e.id)}" type="button">${e.published ? 'Unpublish' : 'Publish'}</button> <button class="btn" data-act="exam-marking" data-id="${esc(e.id)}" type="button">Marking</button></td></tr>`), 'No exams yet.')}<div id="mark-sheet"></div></div>`;
+};
+
+const renderQMediaDraft = () => {
+  const box = document.querySelector('#q-existing-media');
+  const draft = window.__qMediaDraft;
+  if (!box) return;
+  if (draft) box.querySelectorAll('[data-qmedia-alt]').forEach(input => {
+    const list = input.dataset.kind === 'question' ? draft.questionImages : (draft.optionMedia[input.dataset.letter] || []);
+    const item = list[Number(input.dataset.index)]; if (item) item.alt = input.value.trim();
+  });
+  if (!draft || (!draft.questionImages.length && !Object.values(draft.optionMedia).some(a => a.length))) {
+    box.innerHTML = '<small class="hint">No saved image attachments.</small>'; return;
+  }
+  const row = (item, kind, index, letter = '') => `<div class="inline-form" style="align-items:center;margin:6px 0"><img data-drive-img="${esc(item.fileId)}" alt="${esc(item.alt || item.name || 'Question image')}" loading="lazy" hidden style="max-width:110px;max-height:80px;object-fit:contain"><span>${esc(item.name || 'Image')}</span><input data-qmedia-alt data-kind="${kind}" data-index="${index}" data-letter="${letter}" aria-label="Alternative text" value="${esc(item.alt || '')}" placeholder="Describe this image"><button class="btn" type="button" data-act="q-media-preview" data-file-id="${esc(item.fileId)}">Preview</button><button class="btn" type="button" data-act="q-media-up" data-kind="${kind}" data-index="${index}" data-letter="${letter}" ${index === 0 ? 'disabled' : ''}>Up</button><button class="btn" type="button" data-act="q-media-down" data-kind="${kind}" data-index="${index}" data-letter="${letter}">Down</button><button class="btn" type="button" data-act="q-media-remove" data-kind="${kind}" data-index="${index}" data-letter="${letter}">Remove</button></div>`;
+  box.innerHTML = '<strong>Saved image attachments</strong>' + draft.questionImages.map((x, i) => row(x, 'question', i)).join('') + Object.entries(draft.optionMedia).map(([letter, items]) => items.map((x, i) => row(x, 'option', i, letter)).join('')).join('');
+  resolveProtectedImages(box).catch(() => {});
 };
 
 const filterQBank = () => {
@@ -97,15 +114,33 @@ FORM['q-add'] = async f => {
   guard(); const v = n => f.elements[n].value.trim(), type = v('type'), marks = Number(v('marks')), negative = Number(v('negative') || 0), qid = v('qid');
   if (!v('subjectId')) throw new Error('Create a subject first.'); if (!v('text')) throw new Error('Enter the question.'); if (!(marks > 0)) throw new Error('Marks must be positive.');
   if (v('imageUrl') && !/^https:\/\//.test(v('imageUrl'))) throw new Error('The image URL must start with https://');
-  let imageFileId = qid ? (window.__cbt?.qs.find(x => x.id === qid)?.imageFileId || '') : '';
-  const imgFile = f.elements.imageFile?.files?.[0];
-  if (imgFile) {
+  const previous = qid ? (window.__cbt?.qs.find(x => x.id === qid) || {}) : {};
+  let imageFileId = previous.imageFileId || '';
+  const mediaDraft = qid && window.__qMediaDraft?.qid === qid ? window.__qMediaDraft : null;
+  let questionImages = mediaDraft ? [...mediaDraft.questionImages] : (Array.isArray(previous.questionImages) ? [...previous.questionImages] : []);
+  let optionMedia = mediaDraft ? Object.fromEntries(Object.entries(mediaDraft.optionMedia).map(([k, a]) => [k, [...a]])) : { ...(previous.optionMedia || {}) };
+  const uploadQuestionImage = async imgFile => {
+    if (!isSupportedQuestionImage(imgFile.type)) throw new Error('Question images must be JPEG or PNG files.');
     const up = await uploadFileToDrive(imgFile, { category: 'question-image', module: 'cbt', subjectId: v('subjectId'), audience: ['all'] }, { dedupe: 'reuse' });
-    imageFileId = up.id;
+    return { fileId: up.id, name: up.name, alt: questionImageAlt(imgFile.name) };
+  };
+  for (const imgFile of [...(f.elements.imageFiles?.files || [])]) {
+    questionImages.push(await uploadQuestionImage(imgFile));
   }
-  const doc = { tenantId: sid(), subjectId: v('subjectId'), topic: v('topic'), type, difficulty: v('difficulty'), text: v('text'), marks, negative, approved: false, createdBy: uid(), imageUrl: v('imageUrl'), imageFileId };
+  for (const letter of ['A','B','C','D']) {
+    const optionFile = f.elements['optionImage' + letter]?.files?.[0];
+    if (optionFile) optionMedia[letter] = [await uploadQuestionImage(optionFile)];
+  }
+  const mediaBox = f.querySelector('#q-existing-media');
+  if (mediaBox) {
+    mediaBox.querySelectorAll('[data-qmedia-alt]').forEach(input => {
+      const list = input.dataset.kind === 'question' ? questionImages : (optionMedia[input.dataset.letter] || []);
+      const item = list[Number(input.dataset.index)]; if (item) item.alt = input.value.trim();
+    });
+  }
+  const doc = { tenantId: sid(), subjectId: v('subjectId'), topic: v('topic'), type, difficulty: v('difficulty'), text: v('text'), marks, negative, approved: false, createdBy: uid(), imageUrl: v('imageUrl'), imageFileId, questionImages, optionMedia };
   if (type === 'matching') { const pairs = Object.fromEntries(v('pairs').split('\n').map(l => l.split('=').map(x => x.trim())).filter(p => p[0] && p[1])); if (Object.keys(pairs).length < 2) throw new Error('Give at least two pairs (left = right).'); doc.pairs = pairs; }
-  if (type === 'mcq') { const opts = ['A', 'B', 'C', 'D'].map(l => v('opt' + l)).filter(Boolean); const idx = 'ABCD'.indexOf(v('answer').toUpperCase()); const all = ['A', 'B', 'C', 'D'].map(l => v('opt' + l)); if (opts.length < 2) throw new Error('Give at least two options.'); if (idx < 0 || !all[idx]) throw new Error('The correct answer must be the letter of a filled option (A–D).'); doc.options = opts; doc.answer = all[idx]; }
+  if (type === 'mcq') { const opts = ['A', 'B', 'C', 'D'].map(l => v('opt' + l)).filter(Boolean); const idx = 'ABCD'.indexOf(v('answer').toUpperCase()); const all = ['A', 'B', 'C', 'D'].map(l => v('opt' + l)); if (opts.length < 2) throw new Error('Give at least two options.'); const normalized = opts.map(x => x.toLocaleLowerCase()); if (new Set(normalized).size !== normalized.length) throw new Error('Each multiple-choice option must be unique so its picture and answer remain correctly associated.'); if (idx < 0 || !all[idx]) throw new Error('The correct answer must be the letter of a filled option (A–D).'); doc.options = opts; doc.answer = all[idx]; }
   else if (type === 'truefalse') { const a = v('answer').toLowerCase(); if (!['true', 'false'].includes(a)) throw new Error('Answer must be True or False.'); doc.options = ['True', 'False']; doc.answer = a === 'true' ? 'True' : 'False'; }
   else if (type === 'fill' || type === 'short') { if (!v('answer')) throw new Error('Enter the correct answer.'); doc.accepted = v('answer').split('|').map(s => s.trim()).filter(Boolean); doc.answer = doc.accepted[0]; }
   if (qid) await S.api.update(`${base('questions')}/${qid}`, doc);
@@ -133,10 +168,31 @@ Object.assign(ACT, {
     f.elements.text.value = reviewed.draft;
     toast('Draft prompt inserted. Review and edit before saving.');
   },
+  async 'q-media-preview'(el) {
+    const { url } = await getProtectedFileBlobUrl(el.dataset.fileId);
+    openModal('Question image preview', `<img src="${esc(url)}" alt="Question image preview" style="display:block;max-width:100%;max-height:75vh;object-fit:contain;margin:auto">`);
+  },
+  'q-media-remove'(el) {
+    const d = window.__qMediaDraft; if (!d) return;
+    const list = el.dataset.kind === 'question' ? d.questionImages : d.optionMedia[el.dataset.letter] || [];
+    const next = removeMediaItem(list, Number(el.dataset.index)); list.splice(0, list.length, ...next); renderQMediaDraft();
+  },
+  'q-media-up'(el) {
+    const d = window.__qMediaDraft; if (!d) return;
+    const list = el.dataset.kind === 'question' ? d.questionImages : d.optionMedia[el.dataset.letter] || [], i = Number(el.dataset.index);
+    const next = moveMediaItem(list, i, i - 1); list.splice(0, list.length, ...next); renderQMediaDraft();
+  },
+  'q-media-down'(el) {
+    const d = window.__qMediaDraft; if (!d) return;
+    const list = el.dataset.kind === 'question' ? d.questionImages : d.optionMedia[el.dataset.letter] || [], i = Number(el.dataset.index);
+    const next = moveMediaItem(list, i, i + 1); list.splice(0, list.length, ...next); renderQMediaDraft();
+  },
   'q-edit'(el) {
     const q_ = window.__cbt?.qs.find(x => x.id === el.dataset.id), f = document.querySelector('form[data-form=q-add]');
     if (!q_ || !f) return;
     f.elements.qid.value = q_.id; f.elements.subjectId.value = q_.subjectId; f.elements.topic.value = q_.topic || '';
+    window.__qMediaDraft = { qid: q_.id, questionImages: Array.isArray(q_.questionImages) ? q_.questionImages.map(x => ({ ...x })) : [], optionMedia: Object.fromEntries(Object.entries(q_.optionMedia || {}).map(([k, a]) => [k, (Array.isArray(a) ? a : []).map(x => ({ ...x }))])) };
+    renderQMediaDraft();
     f.elements.type.value = q_.type; f.elements.difficulty.value = q_.difficulty || 'medium'; f.elements.marks.value = q_.marks || 1;
     f.elements.negative.value = q_.negative || 0; f.elements.text.value = q_.text || ''; f.elements.imageUrl.value = q_.imageUrl || '';
     if (q_.type === 'mcq' && q_.options) {
@@ -148,6 +204,7 @@ Object.assign(ACT, {
       f.elements.answer.value = q_.accepted.join(' | ');
     } else f.elements.answer.value = q_.answer || '';
     document.querySelector('#q-form-title').textContent = 'Edit question';
+    renderQMediaDraft();
     f.scrollIntoView({ behavior: 'smooth' });
   },
   async 'q-del'(el) {
@@ -180,7 +237,7 @@ FORM['exam-add'] = async f => {
   const isPractice = !!f.elements.isPractice?.checked;
   await S.api.commit([
     S.api.write(`${base('exams')}/${id}`, { tenantId: sid(), title: v('title').trim(), subjectId: v('subjectId'), classId: v('classId'), durationMs: Number(v('durationMin')) * 60000, opensAt: opens, closesAt: closes, questionCount: count, maxAttempts: Number(v('maxAttempts')) || 1, instructions: v('instructions'), isPractice, materialFileId, materialName, published: false, createdBy: uid() }, { mustNotExist: true, serverTime: ['createdAt'] }),
-    S.api.write(`${base('exams')}/${id}/paper/main`, { tenantId: sid(), questions: chosen.map(c => ({ id: c.id, type: c.type, text: c.text, options: c.options || null, marks: c.marks, imageUrl: c.imageUrl || null, imageFileId: c.imageFileId || '', left: c.type === 'matching' ? Object.keys(c.pairs) : null, rights: c.type === 'matching' ? shuffle(Object.values(c.pairs), c.id) : null })) }),
+    S.api.write(`${base('exams')}/${id}/paper/main`, { tenantId: sid(), questions: chosen.map(c => ({ id: c.id, type: c.type, text: c.text, options: c.options || null, marks: c.marks, imageUrl: c.imageUrl || null, imageFileId: c.imageFileId || '', questionImages: c.questionImages || [], optionMedia: c.optionMedia || {}, left: c.type === 'matching' ? Object.keys(c.pairs) : null, rights: c.type === 'matching' ? shuffle(Object.values(c.pairs), c.id) : null })) }),
     S.api.write(`${base('examKeys')}/${id}`, { tenantId: sid(), questions: chosen.map(c => ({ id: c.id, type: c.type, text: c.text || '', answer: c.answer || '', accepted: c.accepted || null, pairs: c.pairs || null, marks: c.marks, negative: c.negative || 0 })) }),
   ]); await audit('exam.create', id); toast('Exam built. Publish it when ready.'); refresh();
 };
@@ -234,17 +291,32 @@ VIEWS.exams = async () => {
 let X = null;
 const endExam = () => { if (!X) return; clearInterval(X.timer); clearInterval(X.saver); document.removeEventListener('visibilitychange', X.vis); window.removeEventListener('blur', X.blur); window.onbeforeunload = null; X = null; };
 async function saveExam(final = false) {
-  if (!X) return; const path = `${base('attempts')}/${X.attempt.id}`;
-  if (final) await S.api.commit([S.api.write(path, { answers: X.answers, events: X.events, submittedAt: new Date() }, { mask: ['answers', 'events', 'submittedAt'], serverTime: ['submittedAt'] })]);
-  else if (X.dirty) { X.dirty = false; await S.api.update(path, { answers: X.answers, events: X.events }); X.saved = Date.now(); const el = document.querySelector('#save-state'); if (el) el.textContent = 'Saved'; }
+  if (!X) return;
+  const session = X, path = `${base('attempts')}/${session.attempt.id}`;
+  // Serialize writes: an older autosave must never land after the final submission.
+  if (session.savePromise) await session.savePromise.catch(() => {});
+  if (final) {
+    const submit = S.api.commit([S.api.write(path, { answers: session.answers, events: session.events, submittedAt: new Date() }, { mask: ['answers', 'events', 'submittedAt'], serverTime: ['submittedAt'] })]);
+    session.savePromise = submit;
+    try { await submit; session.dirty = false; }
+    finally { if (session.savePromise === submit) session.savePromise = null; }
+  } else if (session.dirty) {
+    const answers = structuredClone(session.answers), events = structuredClone(session.events);
+    const save = S.api.update(path, { answers, events });
+    session.savePromise = save;
+    try {
+      await save;
+      if (JSON.stringify(session.answers) === JSON.stringify(answers) && JSON.stringify(session.events) === JSON.stringify(events)) session.dirty = false;
+      session.saved = Date.now();
+      const el = document.querySelector('#save-state'); if (el && X === session) el.textContent = session.dirty ? 'Saving…' : 'Saved';
+    } finally { if (session.savePromise === save) session.savePromise = null; }
+  }
 }
 const answered = x => x != null && x !== '' && (typeof x !== 'object' || Object.keys(x).length > 0);
 const examHTML = () => {
   const qn = X.qs[X.i], a = X.answers[qn.id] ?? (qn.type === 'matching' ? {} : ''), nav = X.qs.map((x, k) => `<button type="button" class="grid-input" style="width:38px;${k === X.i ? 'outline:2px solid #3269d8;' : ''}${answered(X.answers[x.id]) ? 'background:#e9f7f1;' : ''}${X.flags.has(x.id) ? 'border-color:#d58a19;' : ''}" data-act="exam-go" data-i="${k}" aria-label="Question ${k + 1}${answered(X.answers[x.id]) ? ', answered' : ''}${X.flags.has(x.id) ? ', flagged' : ''}">${k + 1}</button>`).join(' ');
-  const input = qn.type === 'matching' ? qn.left.map(l => `<div class="inline-form"><span style="min-width:150px">${esc(l)}</span><select class="grid-input" style="width:auto" data-match="${esc(l)}" aria-label="Match for ${esc(l)}"><option value="">Choose…</option>${qn.rights.map(r => `<option ${a[l] === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></div>`).join('') : qn.options ? qn.options.map(o => `<label style="display:block;margin:8px 0"><input type="radio" name="ans" value="${esc(o)}" ${a === o ? 'checked' : ''} data-ans> ${esc(o)}</label>`).join('') : qn.type === 'essay' ? `<textarea class="grid-input" style="width:100%;min-height:160px" data-ans aria-label="Your answer">${esc(a)}</textarea>` : `<input class="grid-input" style="width:100%" data-ans value="${esc(a)}" aria-label="Your answer">`;
-  const diagram = qn.imageFileId
-    ? `<img data-drive-img="${esc(qn.imageFileId)}" alt="Diagram for question ${X.i + 1}" style="max-width:100%;max-height:260px" hidden>`
-    : qn.imageUrl ? `<img src="${esc(qn.imageUrl)}" alt="Diagram for question ${X.i + 1}" style="max-width:100%;max-height:260px">` : '';
+  const input = qn.type === 'matching' ? qn.left.map(l => `<div class="inline-form"><span style="min-width:150px">${esc(l)}</span><select class="grid-input" style="width:auto" data-match="${esc(l)}" aria-label="Match for ${esc(l)}"><option value="">Choose…</option>${qn.rights.map(r => `<option ${a[l] === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></div>`).join('') : qn.options ? qn.options.map((o, index) => { const letter = 'ABCD'[index] || ''; const pics = (qn.optionMediaByText?.[o] || qn.optionMedia?.[letter] || []).map((m, k) => `<img data-drive-img="${esc(m.fileId)}" alt="${esc(m.alt || `Picture ${k + 1} for option ${letter}`)}" loading="lazy" style="display:block;max-width:100%;max-height:240px;object-fit:contain;margin:8px 0" hidden>`).join(''); return `<label style="display:block;margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:8px"><input type="radio" name="ans" value="${esc(o)}" ${a === o ? 'checked' : ''} data-ans> ${esc(o)}${pics}</label>`; }).join('') : qn.type === 'essay' ? `<textarea class="grid-input" style="width:100%;min-height:160px" data-ans aria-label="Your answer">${esc(a)}</textarea>` : `<input class="grid-input" style="width:100%" data-ans value="${esc(a)}" aria-label="Your answer">`;
+  const diagram = (qn.imageFileId ? `<img data-drive-img="${esc(qn.imageFileId)}" alt="Diagram for question ${X.i + 1}" loading="lazy" style="display:block;max-width:100%;max-height:320px;object-fit:contain;margin:8px 0" hidden>` : qn.imageUrl ? `<img src="${esc(qn.imageUrl)}" alt="Diagram for question ${X.i + 1}" loading="lazy" style="display:block;max-width:100%;max-height:320px;object-fit:contain;margin:8px 0">` : '') + (qn.questionImages || []).map((m, k) => `<img data-drive-img="${esc(m.fileId)}" alt="${esc(m.alt || `Image ${k + 1} for question ${X.i + 1}`)}" loading="lazy" style="display:block;max-width:100%;max-height:320px;object-fit:contain;margin:8px 0" hidden>`).join('');
   return `<div class="panel" id="exam-room"><div class="inline-form" style="justify-content:space-between"><strong>${esc(X.exam.title)}${X.exam.isPractice ? ' (Practice)' : ''}</strong><span>Time left: <strong id="timer" aria-live="off">--:--</strong></span><span id="save-state" class="hint">Saved</span></div><div class="banner">Switching tabs or windows is recorded and reported to your teacher.</div><p><strong>Question ${X.i + 1} of ${X.qs.length}</strong> <span class="hint">(${qn.marks} mark${qn.marks > 1 ? 's' : ''})</span></p><p style="font-size:16px">${esc(qn.text)}</p>${diagram}${input}<div class="inline-form"><button class="btn" data-act="exam-prev" type="button" ${X.i === 0 ? 'disabled' : ''}>Previous</button><button class="btn" data-act="exam-next" type="button" ${X.i === X.qs.length - 1 ? 'disabled' : ''}>Next</button><button class="btn" data-act="exam-flag" type="button">${X.flags.has(qn.id) ? 'Remove flag' : 'Flag for review'}</button><button class="btn primary" data-act="exam-submit" type="button">Submit exam</button></div><div aria-label="Question navigator">${nav}</div></div>`;
 };
 const paint = () => { const v = document.querySelector('#view'); v.innerHTML = examHTML(); resolveProtectedImages(v); tick(); };
@@ -257,7 +329,7 @@ Object.assign(ACT, {
     let att = mine.find(a => !a.submittedAt); const now = Date.now();
     if (!att) { startAttempt(exam, mine, uid(), now); const aid = `${id}_${uid()}_${mine.length + 1}`; try { await S.api.create(`${base('attempts')}/${aid}`, { tenantId: sid(), examId: id, studentUid: uid(), studentEmail: S.user.email, answers: {}, events: [] }, { serverTime: ['startedAt'] }); } catch (e) { throw new Error(e.status === 409 ? 'An attempt was already started. Reload and resume it.' : e.message); } att = await S.api.get(`${base('attempts')}/${aid}`); }
     if (now > exam.closesAt && !att.answers) throw new Error('This exam has closed.');
-    const qs = shuffle(paper.questions, id + uid()).map(x => ({ ...x, options: x.options ? shuffle(x.options, x.id + uid()) : null, rights: x.rights ? shuffle(x.rights, x.id + uid()) : null }));
+    const qs = shuffle(paper.questions, id + uid()).map(x => { const originalOptions = x.options || []; const shuffledOptions = originalOptions.length ? shuffle(originalOptions, x.id + uid()) : null; const optionMediaByText = Object.fromEntries((shuffledOptions || []).map(option => [option, x.optionMedia?.['ABCD'[originalOptions.indexOf(option)]] || []])); return { ...x, options: shuffledOptions, optionMediaByText, rights: x.rights ? shuffle(x.rights, x.id + uid()) : null }; });
     endExam(); X = { exam, attempt: att, qs, i: 0, answers: att.answers || {}, events: att.events || [], flags: new Set(), dirty: false, endsAt: Math.min(att.startedAt + exam.durationMs, exam.closesAt) };
     X.vis = () => { if (X) { X.events.push({ type: document.hidden ? 'tab-hidden' : 'tab-visible', at: Date.now() }); X.dirty = true; } }; X.blur = () => { if (X) { X.events.push({ type: 'blur', at: Date.now() }); X.dirty = true; } };
     document.addEventListener('visibilitychange', X.vis); window.addEventListener('blur', X.blur); window.onbeforeunload = () => 'Your exam is in progress.';

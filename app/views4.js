@@ -270,7 +270,14 @@ FORM['subject-export'] = async f => {
 VIEWS.settings = async () => {
   const s = S.school, b = s.branding || {}, p = s.policies || {}, gwReady = !!driveGatewayUrl();
   let driveStatus = { connected: false };
-  try { driveStatus = await getSchoolDriveConnectionStatus(); } catch (e) { driveStatus = { connected: false, error: e.message }; }
+  // Settings must remain usable even when the optional school-Drive connector is slow or offline.
+  // A bounded status check prevents a third-party gateway from blocking the entire settings view.
+  try {
+    driveStatus = await Promise.race([
+      getSchoolDriveConnectionStatus(),
+      new Promise(resolve => setTimeout(() => resolve({ connected: false, error: 'Drive status check timed out. You can retry by refreshing Settings.' }), 1500))
+    ]);
+  } catch (e) { driveStatus = { connected: false, error: e.message }; }
   const logoPrev = s.logoFileId
     ? `<img class="preview-thumb" data-drive-img="${esc(s.logoFileId)}" alt="School logo" hidden>`
     : (s.logoUrl && /^https:\/\//.test(s.logoUrl) ? `<img class="preview-thumb" src="${esc(s.logoUrl)}" alt="School logo">` : '');

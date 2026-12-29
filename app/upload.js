@@ -48,7 +48,7 @@ export const gwCall = (body, onProgress) => new Promise((resolve, reject) => {
   const field = document.createElement('input');
   field.type = 'hidden';
   field.name = 'payload';
-  field.value = JSON.stringify({ ...body, requestNonce: nonce });
+  field.value = JSON.stringify({ ...body, requestNonce: nonce, parentOrigin: window.location.origin });
   form.appendChild(field);
 
   let settled = false;
@@ -66,7 +66,7 @@ export const gwCall = (body, onProgress) => new Promise((resolve, reject) => {
     fn(value);
   };
   const onMessage = event => {
-    if (!event.data || event.data.channel !== 'scholarsuite-drive' || event.data.nonce !== nonce) return;
+    if (event.source !== frame.contentWindow || !event.data || event.data.channel !== 'scholarsuite-drive' || event.data.nonce !== nonce) return;
     onProgress?.(100);
     finish(resolve, event.data.result);
   };

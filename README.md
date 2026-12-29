@@ -14,7 +14,7 @@ ScholarSuite is an offline-capable, multi-tenant Education ERP built with depend
 - `firestore.rules`, `firestore.indexes.json`, `google-apps-script/` (`Code.gs`, `BackupScheduler.gs`), `docs/`, `templates/`.
 
 ## Run locally
-1. Copy `firebase-config.example.js` to `firebase-config.js` with your Firebase web configuration (or keep the configured project settings) and set `driveUploadUrl` to your deployed Apps Script `/exec` URL.
+1. Copy `firebase-config.example.js` to `firebase-config.js` with your Firebase web configuration (or keep the configured project settings) and set `driveUploadUrl` to your deployed Apps Script `/exec` URL. In Apps Script Script Properties, set `ALLOWED_PARENT_ORIGINS` to the exact HTTPS origin(s) of this app (comma-separated; no paths or wildcards), otherwise the gateway intentionally refuses to send a response.
 2. Deploy rules and indexes: `firebase deploy --only firestore:rules,firestore:indexes`.
 3. Create `platformOwners/{your-uid}` in Firestore.
 4. Start the server: `npm install && npm start` (runs on port `3000`).

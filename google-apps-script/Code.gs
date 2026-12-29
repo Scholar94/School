@@ -1,11 +1,12 @@
 /**
  * ScholarSuite Drive gateway v3: Firebase-authenticated, tenant-scoped, quota-aware uploads.
  * Deploy as a Web App, "Execute as: Me", access "Anyone" (the Firebase ID token is the credential).
- * Script Properties: ROOT_FOLDER_ID, FIREBASE_WEB_API_KEY, FIREBASE_PROJECT_ID.
+ * Script Properties: ROOT_FOLDER_ID, FIREBASE_WEB_API_KEY, FIREBASE_PROJECT_ID, ALLOWED_PARENT_ORIGINS (comma-separated exact origins, e.g. https://scholar94.github.io).
  * Optional: MAX_UPLOAD_MB (default 4, hard cap 20), DEFAULT_SCHOOL_QUOTA_MB (default 500), QUOTA_MB_<schoolId>.
  * Quotas: Apps Script has daily URL-fetch, runtime and Drive-write limits that differ by account type. Check Google's current quota page.
  */
 var RESPONSE_NONCE_ = '';
+var RESPONSE_ORIGIN_ = '';
 var UPLOAD_ROLES_ = [
   'schoolAdmin', 'principal', 'vicePrincipal', 'headOfDepartment',
   'classTeacher', 'subjectTeacher', 'examOfficer', 'librarian',
@@ -32,6 +33,7 @@ function doPost(e) {
     var raw = e && e.parameter && e.parameter.payload ? e.parameter.payload : ((e && e.postData && e.postData.contents) || '{}');
     var body = JSON.parse(raw);
     RESPONSE_NONCE_ = String(body.requestNonce || '');
+    RESPONSE_ORIGIN_ = validateParentOrigin_(body.parentOrigin);
     var user = verifyFirebaseToken_(body.idToken);
     var schoolId = cleanId_(body.schoolId, 'schoolId');
     var m = verifyMembership_(schoolId, user.localId, body.idToken);
@@ -63,6 +65,7 @@ function doPost(e) {
     if (encoded.length > maxMB * 1024 * 1024 * 1.4) throw new Error('File exceeds the ' + maxMB + ' MB upload limit');
     var bytes = Utilities.base64Decode(encoded);
     if (bytes.length > maxMB * 1024 * 1024) throw new Error('File exceeds the ' + maxMB + ' MB upload limit');
+    validateImageSignature_(bytes, mime);
 
     var hash = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, bytes)
       .map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); })
@@ -104,6 +107,15 @@ function doPost(e) {
     return json_({ ok: false, error: String(err && err.message || err) });
   } finally {
     if (locked) { try { lock.releaseLock(); } catch (ignored) {} }
+  }
+}
+
+function validateImageSignature_(bytes, mime) {
+  if (mime !== 'image/png' && mime !== 'image/jpeg') return;
+  var isPng = bytes.length >= 8 && (bytes[0] & 255) === 137 && (bytes[1] & 255) === 80 && (bytes[2] & 255) === 78 && (bytes[3] & 255) === 71 && (bytes[4] & 255) === 13 && (bytes[5] & 255) === 10 && (bytes[6] & 255) === 26 && (bytes[7] & 255) === 10;
+  var isJpeg = bytes.length >= 3 && (bytes[0] & 255) === 255 && (bytes[1] & 255) === 216 && (bytes[2] & 255) === 255;
+  if ((mime === 'image/png' && !isPng) || (mime === 'image/jpeg' && !isJpeg)) {
+    throw new Error('Image content does not match its declared JPEG/PNG type');
   }
 }
 
@@ -187,12 +199,19 @@ function json_(obj) {
   Logger.log('Drive gateway response: channel=%s noncePresent=%s ok=%s', packet.channel, !!packet.nonce, !!(obj && obj.ok));
   var html = '<!doctype html><html><head><meta charset="utf-8"></head><body><script>' +
     '(function(){var p=' + encoded + ';' +
-    'try{window.parent.postMessage(p,"*");}catch(e){}' +
-    'try{window.top.postMessage(p,"*");}catch(e){}' +
+    'try{window.parent.postMessage(p,' + JSON.stringify(RESPONSE_ORIGIN_) + ');}catch(e){}' +
     '})();' +
     '</script></body></html>';
   return HtmlService.createHtmlOutput(html)
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+function validateParentOrigin_(origin) {
+  var configured = PropertiesService.getScriptProperties().getProperty('ALLOWED_PARENT_ORIGINS') || '';
+  var allowed = configured.split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+  var candidate = String(origin || '').trim();
+  if (!candidate || allowed.indexOf(candidate) < 0) throw new Error('This ScholarSuite origin is not allowed. Configure ALLOWED_PARENT_ORIGINS in Apps Script properties.');
+  return candidate;
 }
 
 /**
