@@ -14,7 +14,8 @@ Do not label the platform production-ready because source code exists or a mock 
 - [x] Preserve permanently rejected or repeatedly failing offline writes in a recoverable failed-sync queue.
 - [x] Expose failed-operation listing and explicit retry methods to the app layer.
 - [x] Add unit tests for permanent failure retention, transient retry, retry exhaustion, and manual recovery.
-- [ ] Run the full Node and browser test suites.
+- [x] Add a bounded timeout to the optional school-Drive connection status check so Settings can still render when that connector is slow or unavailable.
+- [ ] Run the full Node and browser test suites; the last completed browser run passed 152/164 checks and exposed remaining Settings/Drive, library-return, and support-route issues. A newer run is in progress.
 - [ ] Run Firestore rules tests in Firebase Emulator Suite and fix all failures.
 - [ ] Add CI checks for syntax, tests, rules, accessibility, dependency audit, and build artifacts. Baseline server-header tests have been added; CI execution is pending.
 - [ ] Validate tenant isolation, role scope, school status, subscription expiry, and privileged writes against deployed rules.
@@ -48,6 +49,7 @@ Do not label the platform production-ready because source code exists or a mock 
 - [ ] Add responsive sizing, tap-to-zoom/lightbox, keyboard-operable zoom, loading placeholders, broken-image recovery, descriptive alt text, and captions.
 - [ ] Add safe mathematical notation (MathJax/KaTeX), chemistry notation, tables, code snippets, and physics diagrams.
 - [x] Enforce published exam windows, assigned-class access, server-timestamped attempt starts, server-time answer deadlines, and server-timestamped submission; prevent student edits after submission.
+- [x] Serialize client-side CBT autosave and final submission writes to prevent overlapping writes for one active attempt.
 - [ ] Enforce attempt-count limits and idempotent start/submission with a trusted server transaction; complete autosave/reconnect, audit, trusted marking, moderation, and immutable result publication. The current rules still do not enforce maxAttempts; client-side checks are not a security boundary.
 - [ ] Test image-only stems, images in options, multiple images, large images, offline/reconnect, deleted media, permission denial, and cross-tenant media access.
 
