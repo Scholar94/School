@@ -55,8 +55,12 @@ test('student attempt start is restricted to published exam window and server-ti
     await updateDoc(doc(db, 'schools/A/members/stuA'), { assignedClasses: ['c1'] });
     await setDoc(doc(db, 'schools/A/exams/e1'), { tenantId: 'A', classId: 'c1', published: true, opensAt: Date.now() - 3600000, closesAt: Date.now() + 3600000, durationMs: 1800000 });
     await setDoc(doc(db, 'schools/A/exams/e2'), { tenantId: 'A', classId: 'c1', published: false, opensAt: Date.now() - 3600000, closesAt: Date.now() + 3600000, durationMs: 1800000 });
+    await setDoc(doc(db, 'schools/A/exams/e3'), { tenantId: 'A', classId: 'c9', published: true, opensAt: Date.now() - 3600000, closesAt: Date.now() + 3600000, durationMs: 1800000 });
   });
   await assertFails(setDoc(doc(as('stuA'), 'schools/A/attempts/a1'), { tenantId: 'A', examId: 'e1', studentUid: 'stuA', autoScore: 100 }));
+  await assertFails(setDoc(doc(as('tchA'), 'schools/A/attempts/teacher-start'), { tenantId: 'A', examId: 'e1', studentUid: 'tchA', answers: {}, events: [], startedAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(as('stuA'), 'schools/A/attempts/wrong-class'), { tenantId: 'A', examId: 'e3', studentUid: 'stuA', answers: {}, events: [], startedAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(as('stuA'), 'schools/A/attempts/impersonate'), { tenantId: 'A', examId: 'e1', studentUid: 'someone-else', answers: {}, events: [], startedAt: serverTimestamp() }));
   await assertFails(setDoc(doc(as('stuA'), 'schools/A/attempts/a2'), { tenantId: 'A', examId: 'e2', studentUid: 'stuA', answers: {}, events: [], startedAt: serverTimestamp() }));
   await assertSucceeds(setDoc(doc(as('stuA'), 'schools/A/attempts/a3'), { tenantId: 'A', examId: 'e1', studentUid: 'stuA', answers: {}, events: [], startedAt: serverTimestamp() }));
   await assertFails(updateDoc(doc(as('stuA'), 'schools/A/attempts/a3'), { finalScore: 100 }));
