@@ -122,7 +122,7 @@ FORM['q-add'] = async f => {
   const uploadQuestionImage = async imgFile => {
     if (!isSupportedQuestionImage(imgFile.type)) throw new Error('Question images must be JPEG or PNG files.');
     const up = await uploadFileToDrive(imgFile, { category: 'question-image', module: 'cbt', subjectId: v('subjectId'), audience: ['all'] }, { dedupe: 'reuse' });
-    return { fileId: up.id, name: up.name, alt: imgFile.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ') };
+    return { fileId: up.id, name: up.name, alt: questionImageAlt(imgFile.name) };
   };
   for (const imgFile of [...(f.elements.imageFiles?.files || [])]) {
     questionImages.push(await uploadQuestionImage(imgFile));
