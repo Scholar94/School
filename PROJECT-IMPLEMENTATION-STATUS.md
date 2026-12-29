@@ -35,7 +35,7 @@ Do not label the platform production-ready because source code exists or a mock 
 - [x] Reject duplicate MCQ option text so answer-to-picture associations remain deterministic after option shuffling.
 - [x] Correct uploaded-image filename-to-alt-text cleanup so file extensions are removed consistently.
 - [ ] Add image assets to explanations and shared passages.\n- [x] Add protected image thumbnails and a modal preview to the question-media editor.
-- [x] Add edit-time removal, reordering, and alternative-text controls for saved question and option images.
+- [x] Add edit-time removal, reordering, and alternative-text controls for saved question and option images; extract pure media helpers and cover them with unit tests.
 - [ ] Store media metadata: storage provider, stable file/document ID, MIME type, byte size, dimensions, checksum, alt text, caption, ownership, and tenant ID. Avoid fragile expiring URLs.
 - [x] Restrict question-image uploads in the client to JPEG/PNG MIME types and support editing/removal/reordering/alt text.
 - [x] Add Apps Script server-side JPEG/PNG signature checks and enforce the configured upload-size cap.\n- [ ] Add automated gateway tests for malformed image signatures, cross-origin requests, and full upload/preview/replace workflows.
