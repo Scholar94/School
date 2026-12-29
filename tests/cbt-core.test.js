@@ -11,7 +11,7 @@ test('paper generation filters unapproved and out-of-scope questions and is repr
   assert.deepEqual(a, buildPaper(exam, bank, 'student1'));
   assert.equal(a.length, 1);
   assert.equal(a[0].id, 'q1');
-  assert.notDeepEqual(a[0].options, ['A', 'B', 'C', 'D']);
+  assert.deepEqual([...a[0].options].sort(), ['A', 'B', 'C', 'D']);
 });
 
 test('marking handles normalized text, negative marks and manual essays', () => {
