@@ -15,8 +15,9 @@ Do not label the platform production-ready because source code exists or a mock 
 - [x] Expose failed-operation listing and explicit retry methods to the app layer.
 - [x] Add unit tests for permanent failure retention, transient retry, retry exhaustion, and manual recovery.
 - [x] Add a bounded timeout to the optional school-Drive connection status check so Settings can still render when that connector is slow or unavailable.
-- [ ] Run the full Node and browser test suites; the last completed browser run passed 152/164 checks and exposed remaining Settings/Drive, library-return, and support-route issues. A newer run is in progress.
-- [ ] Run Firestore rules tests in Firebase Emulator Suite and fix all failures.
+- [x] Run the full Node unit-test suite successfully on commit `d6bd53fadbaf0fc2ec4efdc8cfd3a809ea11e710` (GitHub Actions run 134).
+- [x] Run Firestore security-rule tests successfully in Firebase Emulator Suite on the same commit (GitHub Actions run 134).
+- [ ] Complete browser acceptance tests. The run is still executing; do not treat the previous 152/164 result as resolved until the current run finishes and every failure is investigated.
 - [ ] Add CI checks for syntax, tests, rules, accessibility, dependency audit, and build artifacts. Baseline server-header tests have been added; CI execution is pending.
 - [ ] Validate tenant isolation, role scope, school status, subscription expiry, and privileged writes against deployed rules.
 
@@ -25,7 +26,7 @@ Do not label the platform production-ready because source code exists or a mock 
 - [ ] Threat-model authentication, tenant boundaries, privilege escalation, invitations, file access, exports, backups, and platform-owner functions.
 - [ ] Move privileged CBT timing, attempt creation, marking, score publication, payment confirmation, subscription activation, and audit writes to trusted server-side functions.
 - [x] Add baseline HTTP security headers to the Express server (content-type sniffing, framing denial, referrer policy, permissions policy, same-origin resource policy, and production HSTS).
-- [x] Add automated HTTP tests for the baseline headers and production-only HSTS (CI result pending).
+- [x] Add automated HTTP tests for the baseline headers and production-only HSTS (covered by the passing Node unit-test suite on commit `d6bd53fadbaf0fc2ec4efdc8cfd3a809ea11e710`).
 - [ ] Add rate limiting, abuse protection, idempotency keys, replay protection, session revocation, nonce/hash-based CSP, secret management, and security event monitoring.
 - [x] Harden the central Apps Script gateway response with an exact configured parent-origin allowlist, per-request nonce validation, and client-side source-window checks; document the required `ALLOWED_PARENT_ORIGINS` property.
 - [ ] Add automated tests for Apps Script origin rejection and gateway replay/forgery handling.
