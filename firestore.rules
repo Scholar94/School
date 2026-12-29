@@ -1,6 +1,6 @@
 rules_version = '2';
 // ScholarSuite rules v2. Every school document lives under /schools/{schoolId}/... and carries tenantId == schoolId.
-// Role sets here must stay in step with core/permissions.js. NOT yet validated in the Firebase emulator: run `npm run test:rules`.
+// Role sets here must stay in step with core/permissions.js. Emulator verification runs in CI via `npm run test:rules`.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
