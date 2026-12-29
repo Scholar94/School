@@ -48,7 +48,7 @@ export const gwCall = (body, onProgress) => new Promise((resolve, reject) => {
   const field = document.createElement('input');
   field.type = 'hidden';
   field.name = 'payload';
-  field.value = JSON.stringify({ ...body, requestNonce: nonce });
+  field.value = JSON.stringify({ ...body, requestNonce: nonce, parentOrigin: window.location.origin });
   form.appendChild(field);
 
   let settled = false;
