@@ -95,12 +95,14 @@ test('storage: validation, duplicate hash, folders, access, fallback', async () 
   assert.equal((await up.upload({}, {})).store, 'alt');
   await assert.rejects(st.withFallback({ name: 'd', upload: async () => { throw new Error('forbidden'); } }, { name: 'a', upload: async () => ({}) }).upload({}, {}), /forbidden/);
 });
-test('offline outbox: queues, flushes, retries, drops permanent failures', async () => {
+test('offline outbox: queues, flushes, retries, preserves permanent failures for recovery', async () => {
   const m = new Map(), box = createOutbox({ get: async k => m.get(k), set: async (k, v) => m.set(k, v) });
   await box.add({ id: 'a' }); await box.add({ id: 'b' }); await box.add({ id: 'c' });
   const r = await box.flush(async op => { if (op.id === 'b') throw new Error('net'); if (op.id === 'c') throw Object.assign(new Error('bad'), { permanent: true }); });
-  assert.deepEqual(r, { sent: 1, pending: 1, dropped: 1 });
+  assert.deepEqual(r, { sent: 1, pending: 1, failed: 1 });
   assert.equal(await box.pending(), 1);
+  assert.equal(await box.failed(), 1);
+  assert.equal((await box.listFailed())[0].id, 'c');
 });
 test('analytics: filters, grouping, rates, collection, pagination', () => {
   const rows = [{ c: 'A', s: 'M', v: 50 }, { c: 'A', s: 'E', v: 70 }, { c: 'B', s: 'M', v: 90 }];
