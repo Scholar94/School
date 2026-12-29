@@ -60,7 +60,11 @@ test('student attempt start is restricted to published exam window and server-ti
   await assertFails(setDoc(doc(as('stuA'), 'schools/A/attempts/a2'), { tenantId: 'A', examId: 'e2', studentUid: 'stuA', answers: {}, events: [], startedAt: serverTimestamp() }));
   await assertSucceeds(setDoc(doc(as('stuA'), 'schools/A/attempts/a3'), { tenantId: 'A', examId: 'e1', studentUid: 'stuA', answers: {}, events: [], startedAt: serverTimestamp() }));
   await assertFails(updateDoc(doc(as('stuA'), 'schools/A/attempts/a3'), { finalScore: 100 }));
+  await assertFails(updateDoc(doc(as('stuA'), 'schools/A/attempts/a3'), { submittedAt: Date.now() }));
+  await assertFails(updateDoc(doc(as('stuA'), 'schools/A/attempts/a3'), { startedAt: serverTimestamp() }));
   await assertSucceeds(updateDoc(doc(as('stuA'), 'schools/A/attempts/a3'), { answers: { q1: 'A' } }));
+  await assertSucceeds(updateDoc(doc(as('stuA'), 'schools/A/attempts/a3'), { submittedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(as('stuA'), 'schools/A/attempts/a3'), { answers: { q1: 'B' } }));
 });
 test('payments are append-only and require a verifier', async () => {
   const p = { tenantId: 'A', amountMinor: 1000, verifiedBy: 'bursA' };
