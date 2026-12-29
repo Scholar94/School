@@ -270,7 +270,31 @@ FORM.borrow = async f => {
   await S.api.commit([S.api.write(`${base('copies')}/${cs[0].id}`, { status: 'on-loan' }, { mask: ['status'] }), S.api.write(`${base('loans')}/${rid()}`, { tenantId: sid(), ...r.loan, borrowerUid, bookTitle: b.title })]); await audit('book.borrow', bookId, { who }); toast('Book issued.'); refresh();
 };
 Object.assign(ACT, {
-  async 'return-book'(el) { guard(); const loan = window.__lib.loans.find(l => l.id === el.dataset.id), copy = window.__lib.copies.find(c => c.id === loan.copyId) || { id: loan.copyId, status: 'on-loan' }, r = giveBack(copy, loan, Date.now(), S.school.policies?.finePerDayMinor ?? 5000); await S.api.commit([S.api.write(`${base('copies')}/${copy.id}`, { status: 'available' }, { mask: ['status'] }), S.api.write(`${base('loans')}/${loan.id}`, { returnedAt: r.loan.returnedAt, fineMinor: r.loan.fineMinor }, { mask: ['returnedAt', 'fineMinor'] })]); await audit('book.return', loan.id, { fine: r.loan.fineMinor }); let billed = false; if (r.loan.fineMinor > 0 && loan.borrowerType === 'student' && allowed('finance.write') && hasFeature(S.school.subscription, 'finance')) { try { await S.api.create(`${base('bills')}/${docId('fine_' + loan.id)}`, { tenantId: sid(), studentId: docId(loan.borrowerId), classId: '-', structureId: 'library-fine', structureName: 'Library fine', session: S.school.currentSession || '', term: S.school.currentTerm, grossMinor: r.loan.fineMinor, discountMinor: 0, netMinor: r.loan.fineMinor, discounts: [] }, { serverTime: ['createdAt'] }); billed = true; } catch { /* already billed or no access */ } } toast(r.loan.fineMinor ? `Returned. Fine ${money(r.loan.fineMinor)}${billed ? ' added to the student’s fees.' : '.'}` : 'Returned.'); refresh(); },
+  async 'return-book'(el) {
+    guard();
+    // Re-read the selected loan immediately before calculating a fine; cached lists can be stale.
+    const cached = window.__lib.loans.find(l => l.id === el.dataset.id);
+    if (!cached) throw new Error('This loan is no longer available. Refresh the Library page.');
+    const loan = await S.api.get(`${base('loans')}/${cached.id}`) || cached;
+    if (loan.returnedAt) throw new Error('This book has already been returned.');
+    const copy = await S.api.get(`${base('copies')}/${loan.copyId}`) || window.__lib.copies.find(c => c.id === loan.copyId) || { id: loan.copyId, status: 'on-loan' };
+    const fineRate = S.school.policies?.finePerDayMinor ?? 5000;
+    const r = giveBack(copy, loan, Date.now(), fineRate);
+    await S.api.commit([
+      S.api.write(`${base('copies')}/${copy.id}`, { status: 'available' }, { mask: ['status'] }),
+      S.api.write(`${base('loans')}/${loan.id}`, { returnedAt: r.loan.returnedAt, fineMinor: r.loan.fineMinor }, { mask: ['returnedAt', 'fineMinor'] })
+    ]);
+    await audit('book.return', loan.id, { fine: r.loan.fineMinor });
+    let billed = false;
+    if (r.loan.fineMinor > 0 && loan.borrowerType === 'student' && allowed('finance.write') && hasFeature(S.school.subscription, 'finance')) {
+      try {
+        await S.api.create(`${base('bills')}/${docId('fine_' + loan.id)}`, { tenantId: sid(), studentId: docId(loan.borrowerId), classId: '-', structureId: 'library-fine', structureName: 'Library fine', session: S.school.currentSession || '', term: S.school.currentTerm, grossMinor: r.loan.fineMinor, discountMinor: 0, netMinor: r.loan.fineMinor, discounts: [] }, { serverTime: ['createdAt'] });
+        billed = true;
+      } catch (e) { if (e.status !== 409) throw e; }
+    }
+    toast(r.loan.fineMinor ? `Returned. Fine ${money(r.loan.fineMinor)}${billed ? ' added to the student’s fees.' : '.'}` : 'Returned.');
+    refresh();
+  },
   'export-loans'() { download('loans.csv', toCSV([['book', 'borrower', 'type', 'borrowedAt', 'dueAt', 'returnedAt', 'fineMinor'], ...window.__lib.loans.map(l => [l.bookTitle, l.borrowerId, l.borrowerType, new Date(l.borrowedAt).toISOString(), new Date(l.dueAt).toISOString(), l.returnedAt ? new Date(l.returnedAt).toISOString() : '', l.fineMinor])])); },
 });
 
