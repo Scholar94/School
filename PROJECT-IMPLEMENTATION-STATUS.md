@@ -34,9 +34,9 @@ Do not label the platform production-ready because source code exists or a mock 
 - [x] Add multiple protected image attachments to question stems and picture attachments to each multiple-choice answer option; preserve these fields in generated exam papers and resolve protected images in the student exam view.
 - [x] Reject duplicate MCQ option text so answer-to-picture associations remain deterministic after option shuffling.
 - [x] Correct uploaded-image filename-to-alt-text cleanup so file extensions are removed consistently.
-- [ ] Add image assets to explanations and shared passages; add remove/reorder/alt-text authoring controls and dedicated preview UI.
+- [ ] Add image assets to explanations and shared passages; add dedicated preview UI.\n- [x] Add edit-time removal, reordering, and alternative-text controls for saved question and option images.
 - [ ] Store media metadata: storage provider, stable file/document ID, MIME type, byte size, dimensions, checksum, alt text, caption, ownership, and tenant ID. Avoid fragile expiring URLs.
-- [ ] Add secure upload, preview, replace, remove, reorder, and server-side validation of actual file content and size.
+- [x] Restrict question-image uploads in the client to JPEG/PNG MIME types and support editing/removal/reordering/alt text.\n- [ ] Add server-side validation of actual file content and size, plus full upload/preview/replace workflow tests.
 - [ ] Render image questions on desktop, tablet, and mobile; preserve images during navigation, saving, resuming, shuffling, printing, and review.
 - [ ] Add responsive sizing, tap-to-zoom/lightbox, keyboard-operable zoom, loading placeholders, broken-image recovery, descriptive alt text, and captions.
 - [ ] Add safe mathematical notation (MathJax/KaTeX), chemistry notation, tables, code snippets, and physics diagrams.
