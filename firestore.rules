@@ -199,12 +199,29 @@ service cloud.firestore {
         }
       }
       match /attempts/{id} {
+        function examForAttempt() {
+          return get(/databases/$(database)/documents/schools/$(schoolId)/exams/$(request.resource.data.examId)).data;
+        }
+        function validAttemptStart() {
+          let exam = examForAttempt();
+          return request.resource.data.keys().hasOnly(['tenantId','examId','studentUid','studentEmail','answers','events','startedAt'])
+            && exam.published == true
+            && inClass(exam.classId)
+            && request.time.toMillis() >= exam.opensAt
+            && request.time.toMillis() <= exam.closesAt
+            && request.resource.data.startedAt == request.time;
+        }
+        function withinAttemptWindow() {
+          let exam = get(/databases/$(database)/documents/schools/$(schoolId)/exams/$(resource.data.examId)).data;
+          return exam.published == true
+            && request.time.toMillis() <= exam.closesAt
+            && request.time.toMillis() <= resource.data.startedAt.toMillis() + exam.durationMs;
+        }
         allow read: if leadership(schoolId) || staffTeach(schoolId) || (signedIn() && resource.data.studentUid == request.auth.uid);
-        allow create: if signedIn() && member(schoolId) && role(schoolId) == 'student' && inTenant(schoolId) && request.resource.data.studentUid == request.auth.uid && !('autoScore' in request.resource.data);
-        // Students may only append answers/events and submit; marking fields are staff/server only.
-        allow update: if sameTenantUpdate(schoolId) && (
-          (resource.data.studentUid == request.auth.uid && !('submittedAt' in resource.data) && onlyChanges(['answers','events','submittedAt']))
-          );
+        // Start is accepted only for a published exam, an assigned class, and the server's actual time window.
+        allow create: if signedIn() && member(schoolId) && role(schoolId) == 'student' && feat(schoolId, 'cbt') && inTenant(schoolId) && request.resource.data.studentUid == request.auth.uid && validAttemptStart();
+        // Students may only append answers/events and submit before the server-authoritative deadline; marking fields are staff/server only.
+        allow update: if sameTenantUpdate(schoolId) && resource.data.studentUid == request.auth.uid && !('submittedAt' in resource.data) && onlyChanges(['answers','events','submittedAt']) && withinAttemptWindow();
       }
       match /examKeys/{id} { allow read, create, update: if (staffTeach(schoolId) || admin(schoolId)) && feat(schoolId, 'cbt') && (request.method == 'get' || request.method == 'list' || inTenant(schoolId)); }
       // Marks are written by staff into a separate document so students never see scores before publication.
