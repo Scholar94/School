@@ -31,6 +31,8 @@ Do not label the platform production-ready because source code exists or a mock 
 ## Phase 3 — CBT and question bank, including image questions
 
 - [x] Add multiple protected image attachments to question stems and picture attachments to each multiple-choice answer option; preserve these fields in generated exam papers and resolve protected images in the student exam view.
+- [x] Reject duplicate MCQ option text so answer-to-picture associations remain deterministic after option shuffling.
+- [x] Correct uploaded-image filename-to-alt-text cleanup so file extensions are removed consistently.
 - [ ] Add image assets to explanations and shared passages; add remove/reorder/alt-text authoring controls and dedicated preview UI.
 - [ ] Store media metadata: storage provider, stable file/document ID, MIME type, byte size, dimensions, checksum, alt text, caption, ownership, and tenant ID. Avoid fragile expiring URLs.
 - [ ] Add secure upload, preview, replace, remove, reorder, and server-side validation of actual file content and size.
@@ -87,5 +89,7 @@ The previous offline queue removed operations after a permanent server rejection
 - Multiple-choice options can each carry a protected image attachment.
 - Exam paper snapshots retain the stem and option media metadata.
 - Student CBT rendering resolves protected media using the existing authenticated Drive-file loader and uses responsive, lazy-loaded image elements with alternative text.
+- MCQ authoring rejects duplicate option text, avoiding ambiguous option-to-image mapping after shuffle.
+- Uploaded filename-derived alternative text now strips the extension correctly.
 - Existing single-image question records remain supported for backward compatibility.
 - These changes are source-level implementation only until the browser acceptance workflow and live tenant media permissions pass.
