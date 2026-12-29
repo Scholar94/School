@@ -10,6 +10,21 @@ const HOST = '0.0.0.0';
 
 app.disable('x-powered-by');
 
+// Baseline browser security headers. CSP is intentionally not forced here yet:
+// the existing app still has inline scripts and third-party Firebase module imports.
+// Add a nonce/hash-based CSP only after those assets are migrated and tested.
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  if (process.env.NODE_ENV === 'production') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  next();
+});
+
 app.get('/health', (_req, res) => {
   res.json({ ok: true });
 });
