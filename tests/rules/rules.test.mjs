@@ -2,7 +2,7 @@
 // NOT RUN in the authoring environment (no network / emulator). Treat as unverified until you run it.
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'node:fs';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
 import test, { before, after, beforeEach } from 'node:test';
 
 let env;
@@ -49,11 +49,18 @@ test('student reads own locked score only; cannot read CBT question bank', async
   await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'schools/A/questions/q1'), { tenantId: 'A', answer: 'A' }));
   await assertFails(getDoc(doc(as('stuA'), 'schools/A/questions/q1')));
 });
-test('student attempt cannot set its own marks', async () => {
-  await assertFails(setDoc(doc(as('stuA'), 'schools/A/attempts/a1'), { tenantId: 'A', studentUid: 'stuA', autoScore: 100 }));
-  await assertSucceeds(setDoc(doc(as('stuA'), 'schools/A/attempts/a2'), { tenantId: 'A', studentUid: 'stuA', answers: {} }));
-  await assertFails(updateDoc(doc(as('stuA'), 'schools/A/attempts/a2'), { finalScore: 100 }));
-  await assertSucceeds(updateDoc(doc(as('stuA'), 'schools/A/attempts/a2'), { answers: { q1: 'A' } }));
+test('student attempt start is restricted to published exam window and server-time deadlines; student cannot set marks', async () => {
+  await env.withSecurityRulesDisabled(async ctx => {
+    const db = ctx.firestore();
+    await updateDoc(doc(db, 'schools/A/members/stuA'), { assignedClasses: ['c1'] });
+    await setDoc(doc(db, 'schools/A/exams/e1'), { tenantId: 'A', classId: 'c1', published: true, opensAt: Date.now() - 3600000, closesAt: Date.now() + 3600000, durationMs: 1800000 });
+    await setDoc(doc(db, 'schools/A/exams/e2'), { tenantId: 'A', classId: 'c1', published: false, opensAt: Date.now() - 3600000, closesAt: Date.now() + 3600000, durationMs: 1800000 });
+  });
+  await assertFails(setDoc(doc(as('stuA'), 'schools/A/attempts/a1'), { tenantId: 'A', examId: 'e1', studentUid: 'stuA', autoScore: 100 }));
+  await assertFails(setDoc(doc(as('stuA'), 'schools/A/attempts/a2'), { tenantId: 'A', examId: 'e2', studentUid: 'stuA', answers: {}, events: [], startedAt: serverTimestamp() }));
+  await assertSucceeds(setDoc(doc(as('stuA'), 'schools/A/attempts/a3'), { tenantId: 'A', examId: 'e1', studentUid: 'stuA', answers: {}, events: [], startedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(as('stuA'), 'schools/A/attempts/a3'), { finalScore: 100 }));
+  await assertSucceeds(updateDoc(doc(as('stuA'), 'schools/A/attempts/a3'), { answers: { q1: 'A' } }));
 });
 test('payments are append-only and require a verifier', async () => {
   const p = { tenantId: 'A', amountMinor: 1000, verifiedBy: 'bursA' };
