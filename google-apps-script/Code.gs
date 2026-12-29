@@ -65,6 +65,7 @@ function doPost(e) {
     if (encoded.length > maxMB * 1024 * 1024 * 1.4) throw new Error('File exceeds the ' + maxMB + ' MB upload limit');
     var bytes = Utilities.base64Decode(encoded);
     if (bytes.length > maxMB * 1024 * 1024) throw new Error('File exceeds the ' + maxMB + ' MB upload limit');
+    validateImageSignature_(bytes, mime);
 
     var hash = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, bytes)
       .map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); })
@@ -106,6 +107,16 @@ function doPost(e) {
     return json_({ ok: false, error: String(err && err.message || err) });
   } finally {
     if (locked) { try { lock.releaseLock(); } catch (ignored) {} }
+  }
+}
+
+function validateImageSignature_(bytes, mime) {
+  if (mime !== 'image/png' && mime !== 'image/jpeg') return;
+  var signature = bytes.slice(0, 8).map(function (b) { return b & 255; });
+  var isPng = signature.length === 8 && signature.join(',') === '137,80,78,71,13,10,26,10';
+  var isJpeg = bytes.length >= 3 && (bytes[0] & 255) === 255 && (bytes[1] & 255) === 216 && (bytes[2] & 255) === 255;
+  if ((mime === 'image/png' && !isPng) || (mime === 'image/jpeg' && !isJpeg)) {
+    throw new Error('Image content does not match its declared JPEG/PNG type');
   }
 }
 
