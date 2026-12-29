@@ -33,7 +33,7 @@ test('attempt lifecycle respects opening, closing, duration and submission', () 
 });
 
 test('startAttempt enforces in-progress and max-attempt constraints in the domain helper', () => {
-  assert.throws(() => startAttempt(exam, [{ startedAt: 2000 }], 'student1', 3000), /already started/);
+  assert.throws(() => startAttempt(exam, [{ startedAt: 2000 }], 'student1', 3000), /already in progress/);
   assert.throws(() => startAttempt(exam, [{ submittedAt: 3000 }, { submittedAt: 4000 }], 'student1', 5000), /No attempts remaining/);
   assert.deepEqual(startAttempt(exam, [], 'student1', 2000), { studentId: 'student1', examId: 'exam1', startedAt: 2000, events: [], answers: {} });
 });
