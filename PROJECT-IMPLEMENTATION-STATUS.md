@@ -30,7 +30,8 @@ Do not label the platform production-ready because source code exists or a mock 
 
 ## Phase 3 — CBT and question bank, including image questions
 
-- [ ] Support one or more image assets on question stems, every option, explanations, and shared passages.
+- [x] Add multiple protected image attachments to question stems and picture attachments to each multiple-choice answer option; preserve these fields in generated exam papers and resolve protected images in the student exam view.
+- [ ] Add image assets to explanations and shared passages; add remove/reorder/alt-text authoring controls and dedicated preview UI.
 - [ ] Store media metadata: storage provider, stable file/document ID, MIME type, byte size, dimensions, checksum, alt text, caption, ownership, and tenant ID. Avoid fragile expiring URLs.
 - [ ] Add secure upload, preview, replace, remove, reorder, and server-side validation of actual file content and size.
 - [ ] Render image questions on desktop, tablet, and mobile; preserve images during navigation, saving, resuming, shuffling, printing, and review.
@@ -76,5 +77,15 @@ The previous offline queue removed operations after a permanent server rejection
 - Firestore rules and integrations have not been verified against a live staging tenant in this execution.
 - Apps Script/Drive deployment, secrets, and exact origin allow-list require owner configuration.
 - Payment, messaging, and other third-party services require provider accounts and credentials.
-- CBT image rendering still needs end-to-end integration in the question editor, attempt renderer, review screens, and media access rules; this file does not claim that work is complete.
+- CBT stem and option image attachments are now wired into the existing question form and student exam renderer. Still required: end-to-end browser validation, review/marking rendering, remove/reorder/alt-text controls, file permission tests, and live Drive staging validation.
 - No production, compliance, or capacity certification is claimed.
+
+
+## Latest CBT image work
+
+- Question authoring now accepts multiple protected image files for the question stem.
+- Multiple-choice options can each carry a protected image attachment.
+- Exam paper snapshots retain the stem and option media metadata.
+- Student CBT rendering resolves protected media using the existing authenticated Drive-file loader and uses responsive, lazy-loaded image elements with alternative text.
+- Existing single-image question records remain supported for backward compatibility.
+- These changes are source-level implementation only until the browser acceptance workflow and live tenant media permissions pass.
