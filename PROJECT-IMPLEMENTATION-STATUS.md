@@ -25,6 +25,7 @@ Do not label the platform production-ready because source code exists or a mock 
 - [ ] Move privileged CBT timing, attempt creation, marking, score publication, payment confirmation, subscription activation, and audit writes to trusted server-side functions.
 - [ ] Add rate limiting, abuse protection, idempotency keys, replay protection, session revocation, secure headers, CSP, secret management, and security event monitoring.
 - [ ] Harden Apps Script iframe messaging with exact configured origin, source-window checks, per-request nonce validation, and tests. Never use wildcard postMessage targets for authenticated responses.
+- [x] The central Drive client now checks that gateway messages originate from its own request iframe as well as matching the per-request nonce. This blocks unrelated windows from spoofing a gateway response in the parent page; the Apps Script response still uses a wildcard target origin and requires a configured exact-origin design before this item can be closed.
 - [ ] Add data inventory, lawful-basis/consent records where required, retention schedules, export, correction, deletion/anonymisation, and breach response procedures.
 - [ ] Verify applicable Nigeria NDPA obligations and assess GDPR/FERPA/COPPA applicability with qualified counsel; do not claim certification by documentation alone.
 
@@ -90,6 +91,7 @@ The previous offline queue removed operations after a permanent server rejection
 - Exam paper snapshots retain the stem and option media metadata.
 - Student CBT rendering resolves protected media using the existing authenticated Drive-file loader and uses responsive, lazy-loaded image elements with alternative text.
 - MCQ authoring rejects duplicate option text, avoiding ambiguous option-to-image mapping after shuffle.
+- The central Drive iframe message listener now verifies `event.source` is the exact request iframe in addition to validating the unpredictable request nonce. The server-side wildcard target-origin issue remains open.
 - Uploaded filename-derived alternative text now strips the extension correctly.
 - Existing single-image question records remain supported for backward compatibility.
 - These changes are source-level implementation only until the browser acceptance workflow and live tenant media permissions pass.
