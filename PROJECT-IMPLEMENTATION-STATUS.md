@@ -42,7 +42,7 @@ Do not label the platform production-ready because source code exists or a mock 
 - [ ] Render image questions on desktop, tablet, and mobile; preserve images during navigation, saving, resuming, shuffling, printing, and review.
 - [ ] Add responsive sizing, tap-to-zoom/lightbox, keyboard-operable zoom, loading placeholders, broken-image recovery, descriptive alt text, and captions.
 - [ ] Add safe mathematical notation (MathJax/KaTeX), chemistry notation, tables, code snippets, and physics diagrams.
-- [ ] Add server-authoritative exam windows, attempt limits, autosave, reconnect/resume, idempotent submission, audit events, trusted marking, moderation, and immutable published results.
+- [x] Enforce published exam windows, assigned-class access, server-timestamped attempt starts, and server-time answer/submission deadlines in Firestore rules.\n- [ ] Enforce attempt-count limits and idempotent start/submission with a trusted server transaction; complete autosave/reconnect, audit, trusted marking, moderation, and immutable result publication.
 - [ ] Test image-only stems, images in options, multiple images, large images, offline/reconnect, deleted media, permission denial, and cross-tenant media access.
 
 ## Phase 4 — academic, LMS, and school operations
