@@ -47,8 +47,8 @@ Do not label the platform production-ready because source code exists or a mock 
 - [ ] Render image questions on desktop, tablet, and mobile; preserve images during navigation, saving, resuming, shuffling, printing, and review.
 - [ ] Add responsive sizing, tap-to-zoom/lightbox, keyboard-operable zoom, loading placeholders, broken-image recovery, descriptive alt text, and captions.
 - [ ] Add safe mathematical notation (MathJax/KaTeX), chemistry notation, tables, code snippets, and physics diagrams.
-- [x] Enforce published exam windows, assigned-class access, server-timestamped attempt starts, and server-time answer/submission deadlines in Firestore rules.
-- [ ] Enforce attempt-count limits and idempotent start/submission with a trusted server transaction; complete autosave/reconnect, audit, trusted marking, moderation, and immutable result publication.
+- [x] Enforce published exam windows, assigned-class access, server-timestamped attempt starts, server-time answer deadlines, and server-timestamped submission; prevent student edits after submission.
+- [ ] Enforce attempt-count limits and idempotent start/submission with a trusted server transaction; complete autosave/reconnect, audit, trusted marking, moderation, and immutable result publication. The current rules still do not enforce maxAttempts; client-side checks are not a security boundary.
 - [ ] Test image-only stems, images in options, multiple images, large images, offline/reconnect, deleted media, permission denial, and cross-tenant media access.
 
 ## Phase 4 — academic, LMS, and school operations
@@ -103,3 +103,11 @@ The previous offline queue removed operations after a permanent server rejection
 - Uploaded filename-derived alternative text now strips the extension correctly.
 - Existing single-image question records remain supported for backward compatibility.
 - These changes are source-level implementation only until the browser acceptance workflow and live tenant media permissions pass.
+
+
+## Latest CBT security refinement
+
+- Student attempt updates now require a live student membership, an answer map and events list, and the existing server-authoritative exam deadline.
+- A student submission timestamp must equal Firestore `request.time` (use `serverTimestamp()`); a client-supplied wall-clock timestamp is rejected.
+- Start time and all marking/result fields remain outside the student's writable field set. The rule test now covers fake submission timestamps, immutable start time, valid server-timestamped submission, and rejection of post-submission edits.
+- This is a rules-level hardening step only. It does not solve the remaining max-attempt/idempotency requirement, which needs a trusted transactional backend.
