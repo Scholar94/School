@@ -1,11 +1,12 @@
 /**
  * ScholarSuite Drive gateway v3: Firebase-authenticated, tenant-scoped, quota-aware uploads.
  * Deploy as a Web App, "Execute as: Me", access "Anyone" (the Firebase ID token is the credential).
- * Script Properties: ROOT_FOLDER_ID, FIREBASE_WEB_API_KEY, FIREBASE_PROJECT_ID.
+ * Script Properties: ROOT_FOLDER_ID, FIREBASE_WEB_API_KEY, FIREBASE_PROJECT_ID, ALLOWED_PARENT_ORIGINS (comma-separated exact origins, e.g. https://scholar94.github.io).
  * Optional: MAX_UPLOAD_MB (default 4, hard cap 20), DEFAULT_SCHOOL_QUOTA_MB (default 500), QUOTA_MB_<schoolId>.
  * Quotas: Apps Script has daily URL-fetch, runtime and Drive-write limits that differ by account type. Check Google's current quota page.
  */
 var RESPONSE_NONCE_ = '';
+var RESPONSE_ORIGIN_ = '';
 var UPLOAD_ROLES_ = [
   'schoolAdmin', 'principal', 'vicePrincipal', 'headOfDepartment',
   'classTeacher', 'subjectTeacher', 'examOfficer', 'librarian',
@@ -32,6 +33,7 @@ function doPost(e) {
     var raw = e && e.parameter && e.parameter.payload ? e.parameter.payload : ((e && e.postData && e.postData.contents) || '{}');
     var body = JSON.parse(raw);
     RESPONSE_NONCE_ = String(body.requestNonce || '');
+    RESPONSE_ORIGIN_ = validateParentOrigin_(body.parentOrigin);
     var user = verifyFirebaseToken_(body.idToken);
     var schoolId = cleanId_(body.schoolId, 'schoolId');
     var m = verifyMembership_(schoolId, user.localId, body.idToken);
@@ -187,12 +189,19 @@ function json_(obj) {
   Logger.log('Drive gateway response: channel=%s noncePresent=%s ok=%s', packet.channel, !!packet.nonce, !!(obj && obj.ok));
   var html = '<!doctype html><html><head><meta charset="utf-8"></head><body><script>' +
     '(function(){var p=' + encoded + ';' +
-    'try{window.parent.postMessage(p,"*");}catch(e){}' +
-    'try{window.top.postMessage(p,"*");}catch(e){}' +
+    'try{window.parent.postMessage(p,' + JSON.stringify(RESPONSE_ORIGIN_) + ');}catch(e){}' +
     '})();' +
     '</script></body></html>';
   return HtmlService.createHtmlOutput(html)
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+function validateParentOrigin_(origin) {
+  var configured = PropertiesService.getScriptProperties().getProperty('ALLOWED_PARENT_ORIGINS') || '';
+  var allowed = configured.split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+  var candidate = String(origin || '').trim();
+  if (!candidate || allowed.indexOf(candidate) < 0) throw new Error('This ScholarSuite origin is not allowed. Configure ALLOWED_PARENT_ORIGINS in Apps Script properties.');
+  return candidate;
 }
 
 /**
