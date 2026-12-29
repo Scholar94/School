@@ -40,8 +40,11 @@ test('HTTP server emits baseline browser security headers on application respons
     assert.equal(response.headers.get('cross-origin-resource-policy'), 'same-origin');
     assert.equal(response.headers.get('strict-transport-security'), null, 'HSTS is production-only');
   } finally {
-    child.kill('SIGTERM');
-    await new Promise(resolve => child.once('exit', resolve));
+    if (child.exitCode === null) {
+      const exited = new Promise(resolve => child.once('exit', resolve));
+      child.kill('SIGTERM');
+      await exited;
+    }
   }
 });
 
