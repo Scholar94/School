@@ -207,15 +207,15 @@ service cloud.firestore {
           return request.resource.data.keys().hasOnly(['tenantId','examId','studentUid','studentEmail','answers','events','startedAt'])
             && exam.published == true
             && inClass(exam.classId)
-            && request.time.toMillis() >= exam.opensAt
-            && request.time.toMillis() <= exam.closesAt
+            && (request.time.seconds() * 1000 + request.time.nanos() / 1000000) >= exam.opensAt
+            && (request.time.seconds() * 1000 + request.time.nanos() / 1000000) <= exam.closesAt
             && request.resource.data.startedAt == request.time;
         }
         function withinAttemptWindow() {
           let exam = get(/databases/$(database)/documents/schools/$(schoolId)/exams/$(resource.data.examId)).data;
           return exam.published == true
             && request.time.toMillis() <= exam.closesAt
-            && request.time.toMillis() <= resource.data.startedAt.toMillis() + exam.durationMs;
+            && (request.time.seconds() * 1000 + request.time.nanos() / 1000000) <= (resource.data.startedAt.seconds() * 1000 + resource.data.startedAt.nanos() / 1000000) + exam.durationMs;
         }
         allow read: if leadership(schoolId) || staffTeach(schoolId) || (signedIn() && resource.data.studentUid == request.auth.uid);
         // Start is accepted only for a published exam, an assigned class, and the server's actual time window.
