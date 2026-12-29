@@ -86,6 +86,10 @@ const renderQMediaDraft = () => {
   const box = document.querySelector('#q-existing-media');
   const draft = window.__qMediaDraft;
   if (!box) return;
+  if (draft) box.querySelectorAll('[data-qmedia-alt]').forEach(input => {
+    const list = input.dataset.kind === 'question' ? draft.questionImages : (draft.optionMedia[input.dataset.letter] || []);
+    const item = list[Number(input.dataset.index)]; if (item) item.alt = input.value.trim();
+  });
   if (!draft || (!draft.questionImages.length && !Object.values(draft.optionMedia).some(a => a.length))) {
     box.innerHTML = '<small class="hint">No saved image attachments.</small>'; return;
   }
