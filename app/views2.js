@@ -104,7 +104,7 @@ FORM['q-add'] = async f => {
   const uploadQuestionImage = async imgFile => {
     if (!imgFile.type.startsWith('image/')) throw new Error('Choose a valid image file.');
     const up = await uploadFileToDrive(imgFile, { category: 'question-image', module: 'cbt', subjectId: v('subjectId'), audience: ['all'] }, { dedupe: 'reuse' });
-    return { fileId: up.id, name: up.name, alt: imgFile.name.replace(/\\.[^.]+$/, '').replace(/[-_]+/g, ' ') };
+    return { fileId: up.id, name: up.name, alt: imgFile.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ') };
   };
   for (const imgFile of [...(f.elements.imageFiles?.files || [])]) {
     questionImages.push(await uploadQuestionImage(imgFile));
