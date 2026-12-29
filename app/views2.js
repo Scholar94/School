@@ -93,8 +93,9 @@ const renderQMediaDraft = () => {
   if (!draft || (!draft.questionImages.length && !Object.values(draft.optionMedia).some(a => a.length))) {
     box.innerHTML = '<small class="hint">No saved image attachments.</small>'; return;
   }
-  const row = (item, kind, index, letter = '') => `<div class="inline-form" style="align-items:center;margin:6px 0"><span>${esc(item.name || 'Image')}</span><input data-qmedia-alt data-kind="${kind}" data-index="${index}" data-letter="${letter}" aria-label="Alternative text" value="${esc(item.alt || '')}" placeholder="Describe this image"><button class="btn" type="button" data-act="q-media-up" data-kind="${kind}" data-index="${index}" data-letter="${letter}" ${index === 0 ? 'disabled' : ''}>Up</button><button class="btn" type="button" data-act="q-media-down" data-kind="${kind}" data-index="${index}" data-letter="${letter}">Down</button><button class="btn" type="button" data-act="q-media-remove" data-kind="${kind}" data-index="${index}" data-letter="${letter}">Remove</button></div>`;
+  const row = (item, kind, index, letter = '') => `<div class="inline-form" style="align-items:center;margin:6px 0"><img data-drive-img="${esc(item.fileId)}" alt="${esc(item.alt || item.name || 'Question image')}" loading="lazy" hidden style="max-width:110px;max-height:80px;object-fit:contain"><span>${esc(item.name || 'Image')}</span><input data-qmedia-alt data-kind="${kind}" data-index="${index}" data-letter="${letter}" aria-label="Alternative text" value="${esc(item.alt || '')}" placeholder="Describe this image"><button class="btn" type="button" data-act="q-media-preview" data-file-id="${esc(item.fileId)}">Preview</button><button class="btn" type="button" data-act="q-media-up" data-kind="${kind}" data-index="${index}" data-letter="${letter}" ${index === 0 ? 'disabled' : ''}>Up</button><button class="btn" type="button" data-act="q-media-down" data-kind="${kind}" data-index="${index}" data-letter="${letter}">Down</button><button class="btn" type="button" data-act="q-media-remove" data-kind="${kind}" data-index="${index}" data-letter="${letter}">Remove</button></div>`;
   box.innerHTML = '<strong>Saved image attachments</strong>' + draft.questionImages.map((x, i) => row(x, 'question', i)).join('') + Object.entries(draft.optionMedia).map(([letter, items]) => items.map((x, i) => row(x, 'option', i, letter)).join('')).join('');
+  resolveProtectedImages(box).catch(() => {});
 };
 
 const filterQBank = () => {
@@ -165,6 +166,10 @@ Object.assign(ACT, {
     const reviewed = acceptDraft(d, { uid: uid() }, d.draft);
     f.elements.text.value = reviewed.draft;
     toast('Draft prompt inserted. Review and edit before saving.');
+  },
+  async 'q-media-preview'(el) {
+    const { url } = await getProtectedFileBlobUrl(el.dataset.fileId);
+    openModal('Question image preview', `<img src="${esc(url)}" alt="Question image preview" style="display:block;max-width:100%;max-height:75vh;object-fit:contain;margin:auto">`);
   },
   'q-media-remove'(el) {
     const d = window.__qMediaDraft; if (!d) return;
