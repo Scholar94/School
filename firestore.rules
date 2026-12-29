@@ -220,8 +220,19 @@ service cloud.firestore {
         allow read: if leadership(schoolId) || staffTeach(schoolId) || (signedIn() && resource.data.studentUid == request.auth.uid);
         // Start is accepted only for a published exam, an assigned class, and the server's actual time window.
         allow create: if signedIn() && member(schoolId) && role(schoolId) == 'student' && feat(schoolId, 'cbt') && inTenant(schoolId) && request.resource.data.studentUid == request.auth.uid && validAttemptStart();
-        // Students may only append answers/events and submit before the server-authoritative deadline; marking fields are staff/server only.
-        allow update: if sameTenantUpdate(schoolId) && resource.data.studentUid == request.auth.uid && !('submittedAt' in resource.data) && onlyChanges(['answers','events','submittedAt']) && withinAttemptWindow();
+        function validAttemptUpdate() {
+          return sameTenantUpdate(schoolId)
+            && resource.data.studentUid == request.auth.uid
+            && !('submittedAt' in resource.data)
+            && onlyChanges(['answers','events','submittedAt'])
+            && request.resource.data.answers is map
+            && request.resource.data.events is list
+            && withinAttemptWindow()
+            && (!('submittedAt' in request.resource.data) || request.resource.data.submittedAt == request.time);
+        }
+        // Students may save answers/events and submit only with a server timestamp before the deadline.
+        // Scores, marking, publication, attempt ownership and start time are never student-writable.
+        allow update: if signedIn() && member(schoolId) && role(schoolId) == 'student' && validAttemptUpdate();
       }
       match /examKeys/{id} { allow read, create, update: if (staffTeach(schoolId) || admin(schoolId)) && feat(schoolId, 'cbt') && (request.method == 'get' || request.method == 'list' || inTenant(schoolId)); }
       // Marks are written by staff into a separate document so students never see scores before publication.
