@@ -23,8 +23,10 @@ Do not label the platform production-ready because source code exists or a mock 
 
 - [ ] Threat-model authentication, tenant boundaries, privilege escalation, invitations, file access, exports, backups, and platform-owner functions.
 - [ ] Move privileged CBT timing, attempt creation, marking, score publication, payment confirmation, subscription activation, and audit writes to trusted server-side functions.
-- [ ] Add rate limiting, abuse protection, idempotency keys, replay protection, session revocation, secure headers, CSP, secret management, and security event monitoring.
-- [x] Harden the central Apps Script gateway response with an exact configured parent-origin allowlist, per-request nonce validation, and client-side source-window checks; document the required `ALLOWED_PARENT_ORIGINS` property.\n- [ ] Add automated tests for Apps Script origin rejection and gateway replay/forgery handling.
+- [x] Add baseline HTTP security headers to the Express server (content-type sniffing, framing denial, referrer policy, permissions policy, same-origin resource policy, and production HSTS).
+- [ ] Add rate limiting, abuse protection, idempotency keys, replay protection, session revocation, nonce/hash-based CSP, secret management, and security event monitoring.
+- [x] Harden the central Apps Script gateway response with an exact configured parent-origin allowlist, per-request nonce validation, and client-side source-window checks; document the required `ALLOWED_PARENT_ORIGINS` property.
+- [ ] Add automated tests for Apps Script origin rejection and gateway replay/forgery handling.
 - [x] The central Drive client checks that gateway messages originate from its own request iframe and match the per-request nonce. The Apps Script response now targets only an exact origin listed in `ALLOWED_PARENT_ORIGINS`; configure that property before redeploying the gateway.
 - [ ] Add data inventory, lawful-basis/consent records where required, retention schedules, export, correction, deletion/anonymisation, and breach response procedures.
 - [ ] Verify applicable Nigeria NDPA obligations and assess GDPR/FERPA/COPPA applicability with qualified counsel; do not claim certification by documentation alone.
@@ -34,11 +36,13 @@ Do not label the platform production-ready because source code exists or a mock 
 - [x] Add multiple protected image attachments to question stems and picture attachments to each multiple-choice answer option; preserve these fields in generated exam papers and resolve protected images in the student exam view.
 - [x] Reject duplicate MCQ option text so answer-to-picture associations remain deterministic after option shuffling.
 - [x] Correct uploaded-image filename-to-alt-text cleanup so file extensions are removed consistently.
-- [ ] Add image assets to explanations and shared passages.\n- [x] Add protected image thumbnails and a modal preview to the question-media editor.
+- [ ] Add image assets to explanations and shared passages.
+- [x] Add protected image thumbnails and a modal preview to the question-media editor.
 - [x] Add edit-time removal, reordering, and alternative-text controls for saved question and option images; extract pure media helpers and cover them with unit tests.
 - [ ] Store media metadata: storage provider, stable file/document ID, MIME type, byte size, dimensions, checksum, alt text, caption, ownership, and tenant ID. Avoid fragile expiring URLs.
 - [x] Restrict question-image uploads in the client to JPEG/PNG MIME types and support editing/removal/reordering/alt text.
-- [x] Add Apps Script server-side JPEG/PNG signature checks and enforce the configured upload-size cap.\n- [ ] Add automated gateway tests for malformed image signatures, cross-origin requests, and full upload/preview/replace workflows.
+- [x] Add Apps Script server-side JPEG/PNG signature checks and enforce the configured upload-size cap.
+- [ ] Add automated gateway tests for malformed image signatures, cross-origin requests, and full upload/preview/replace workflows.
 - [ ] Render image questions on desktop, tablet, and mobile; preserve images during navigation, saving, resuming, shuffling, printing, and review.
 - [ ] Add responsive sizing, tap-to-zoom/lightbox, keyboard-operable zoom, loading placeholders, broken-image recovery, descriptive alt text, and captions.
 - [ ] Add safe mathematical notation (MathJax/KaTeX), chemistry notation, tables, code snippets, and physics diagrams.
@@ -94,7 +98,7 @@ The previous offline queue removed operations after a permanent server rejection
 - Exam paper snapshots retain the stem and option media metadata.
 - Student CBT rendering resolves protected media using the existing authenticated Drive-file loader and uses responsive, lazy-loaded image elements with alternative text.
 - MCQ authoring rejects duplicate option text, avoiding ambiguous option-to-image mapping after shuffle.
-- The central Drive iframe message listener now verifies `event.source` is the exact request iframe in addition to validating the unpredictable request nonce. The server-side wildcard target-origin issue remains open.
+- The central Drive iframe message listener verifies `event.source` is the exact request iframe in addition to validating the unpredictable request nonce. The Apps Script response targets only an exact origin listed in `ALLOWED_PARENT_ORIGINS`.
 - Uploaded filename-derived alternative text now strips the extension correctly.
 - Existing single-image question records remain supported for backward compatibility.
 - These changes are source-level implementation only until the browser acceptance workflow and live tenant media permissions pass.
