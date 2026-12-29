@@ -34,7 +34,7 @@ Do not label the platform production-ready because source code exists or a mock 
 - [x] Add multiple protected image attachments to question stems and picture attachments to each multiple-choice answer option; preserve these fields in generated exam papers and resolve protected images in the student exam view.
 - [x] Reject duplicate MCQ option text so answer-to-picture associations remain deterministic after option shuffling.
 - [x] Correct uploaded-image filename-to-alt-text cleanup so file extensions are removed consistently.
-- [ ] Add image assets to explanations and shared passages; add dedicated preview UI.
+- [ ] Add image assets to explanations and shared passages.\n- [x] Add protected image thumbnails and a modal preview to the question-media editor.
 - [x] Add edit-time removal, reordering, and alternative-text controls for saved question and option images.
 - [ ] Store media metadata: storage provider, stable file/document ID, MIME type, byte size, dimensions, checksum, alt text, caption, ownership, and tenant ID. Avoid fragile expiring URLs.
 - [x] Restrict question-image uploads in the client to JPEG/PNG MIME types and support editing/removal/reordering/alt text.
