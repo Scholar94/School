@@ -2,6 +2,7 @@ import { S, esc, slug, docId, toast, field, statusPill, tableHTML, heading } fro
 import { VIEWS, FORM, ACT, addNav, q, base, sid, guard, audit, sch, classList, subjList, studentsFor, scoped } from './views.js';
 import { allowed, refresh, memberForCan } from './main.js';
 import { shuffle, markAttempt, attemptStatus, startAttempt, integrityFlags } from '../core/cbt.js';
+import { questionImageAlt, isSupportedQuestionImage, removeMediaItem, moveMediaItem } from '../core/cbt-media.js';
 import { previewImport } from '../core/csv.js';
 import { qrSVG } from '../core/qrcode.js';
 import * as LN from '../core/lessonnote.js';
@@ -119,7 +120,7 @@ FORM['q-add'] = async f => {
   let questionImages = mediaDraft ? [...mediaDraft.questionImages] : (Array.isArray(previous.questionImages) ? [...previous.questionImages] : []);
   let optionMedia = mediaDraft ? Object.fromEntries(Object.entries(mediaDraft.optionMedia).map(([k, a]) => [k, [...a]])) : { ...(previous.optionMedia || {}) };
   const uploadQuestionImage = async imgFile => {
-    if (!['image/jpeg', 'image/png'].includes(imgFile.type)) throw new Error('Question images must be JPEG or PNG files.');
+    if (!isSupportedQuestionImage(imgFile.type)) throw new Error('Question images must be JPEG or PNG files.');
     const up = await uploadFileToDrive(imgFile, { category: 'question-image', module: 'cbt', subjectId: v('subjectId'), audience: ['all'] }, { dedupe: 'reuse' });
     return { fileId: up.id, name: up.name, alt: imgFile.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ') };
   };
@@ -174,17 +175,17 @@ Object.assign(ACT, {
   'q-media-remove'(el) {
     const d = window.__qMediaDraft; if (!d) return;
     const list = el.dataset.kind === 'question' ? d.questionImages : d.optionMedia[el.dataset.letter] || [];
-    list.splice(Number(el.dataset.index), 1); renderQMediaDraft();
+    const next = removeMediaItem(list, Number(el.dataset.index)); list.splice(0, list.length, ...next); renderQMediaDraft();
   },
   'q-media-up'(el) {
     const d = window.__qMediaDraft; if (!d) return;
     const list = el.dataset.kind === 'question' ? d.questionImages : d.optionMedia[el.dataset.letter] || [], i = Number(el.dataset.index);
-    if (i > 0) [list[i - 1], list[i]] = [list[i], list[i - 1]]; renderQMediaDraft();
+    const next = moveMediaItem(list, i, i - 1); list.splice(0, list.length, ...next); renderQMediaDraft();
   },
   'q-media-down'(el) {
     const d = window.__qMediaDraft; if (!d) return;
     const list = el.dataset.kind === 'question' ? d.questionImages : d.optionMedia[el.dataset.letter] || [], i = Number(el.dataset.index);
-    if (i < list.length - 1) [list[i + 1], list[i]] = [list[i], list[i + 1]]; renderQMediaDraft();
+    const next = moveMediaItem(list, i, i + 1); list.splice(0, list.length, ...next); renderQMediaDraft();
   },
   'q-edit'(el) {
     const q_ = window.__cbt?.qs.find(x => x.id === el.dataset.id), f = document.querySelector('form[data-form=q-add]');
