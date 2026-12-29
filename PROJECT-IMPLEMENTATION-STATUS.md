@@ -111,3 +111,4 @@ The previous offline queue removed operations after a permanent server rejection
 - A student submission timestamp must equal Firestore `request.time` (use `serverTimestamp()`); a client-supplied wall-clock timestamp is rejected.
 - Start time and all marking/result fields remain outside the student's writable field set. The rule test now covers fake submission timestamps, immutable start time, valid server-timestamped submission, and rejection of post-submission edits.
 - This is a rules-level hardening step only. It does not solve the remaining max-attempt/idempotency requirement, which needs a trusted transactional backend.
+- CBT autosave and final submission writes are now serialized per active attempt. Final submission waits for any in-flight autosave, then writes the latest answer/event snapshot, preventing an older autosave from racing after submission. This improves client write ordering but does not replace server-side idempotency or recovery.
