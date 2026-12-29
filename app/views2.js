@@ -291,9 +291,26 @@ VIEWS.exams = async () => {
 let X = null;
 const endExam = () => { if (!X) return; clearInterval(X.timer); clearInterval(X.saver); document.removeEventListener('visibilitychange', X.vis); window.removeEventListener('blur', X.blur); window.onbeforeunload = null; X = null; };
 async function saveExam(final = false) {
-  if (!X) return; const path = `${base('attempts')}/${X.attempt.id}`;
-  if (final) await S.api.commit([S.api.write(path, { answers: X.answers, events: X.events, submittedAt: new Date() }, { mask: ['answers', 'events', 'submittedAt'], serverTime: ['submittedAt'] })]);
-  else if (X.dirty) { X.dirty = false; await S.api.update(path, { answers: X.answers, events: X.events }); X.saved = Date.now(); const el = document.querySelector('#save-state'); if (el) el.textContent = 'Saved'; }
+  if (!X) return;
+  const session = X, path = `${base('attempts')}/${session.attempt.id}`;
+  // Serialize writes: an older autosave must never land after the final submission.
+  if (session.savePromise) await session.savePromise.catch(() => {});
+  if (final) {
+    const submit = S.api.commit([S.api.write(path, { answers: session.answers, events: session.events, submittedAt: new Date() }, { mask: ['answers', 'events', 'submittedAt'], serverTime: ['submittedAt'] })]);
+    session.savePromise = submit;
+    try { await submit; session.dirty = false; }
+    finally { if (session.savePromise === submit) session.savePromise = null; }
+  } else if (session.dirty) {
+    const answers = structuredClone(session.answers), events = structuredClone(session.events);
+    const save = S.api.update(path, { answers, events });
+    session.savePromise = save;
+    try {
+      await save;
+      if (JSON.stringify(session.answers) === JSON.stringify(answers) && JSON.stringify(session.events) === JSON.stringify(events)) session.dirty = false;
+      session.saved = Date.now();
+      const el = document.querySelector('#save-state'); if (el && X === session) el.textContent = session.dirty ? 'Saving…' : 'Saved';
+    } finally { if (session.savePromise === save) session.savePromise = null; }
+  }
 }
 const answered = x => x != null && x !== '' && (typeof x !== 'object' || Object.keys(x).length > 0);
 const examHTML = () => {
