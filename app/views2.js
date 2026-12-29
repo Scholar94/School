@@ -114,7 +114,7 @@ FORM['q-add'] = async f => {
   let questionImages = mediaDraft ? [...mediaDraft.questionImages] : (Array.isArray(previous.questionImages) ? [...previous.questionImages] : []);
   let optionMedia = mediaDraft ? Object.fromEntries(Object.entries(mediaDraft.optionMedia).map(([k, a]) => [k, [...a]])) : { ...(previous.optionMedia || {}) };
   const uploadQuestionImage = async imgFile => {
-    if (!imgFile.type.startsWith('image/')) throw new Error('Choose a valid image file.');
+    if (!['image/jpeg', 'image/png'].includes(imgFile.type)) throw new Error('Question images must be JPEG or PNG files.');
     const up = await uploadFileToDrive(imgFile, { category: 'question-image', module: 'cbt', subjectId: v('subjectId'), audience: ['all'] }, { dedupe: 'reuse' });
     return { fileId: up.id, name: up.name, alt: imgFile.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ') };
   };
