@@ -1,6 +1,9 @@
 // Pure helpers for CBT question-image authoring. No browser or storage dependencies.
 export function questionImageAlt(filename) {
-  const value = String(filename || '').replace(/\\.[^.]+$/, '').replace(/[-_]+/g, ' ').replace(/\\s+/g, ' ').trim();
+  const name = String(filename || '');
+  const dot = name.lastIndexOf('.');
+  const stem = dot > 0 ? name.slice(0, dot) : name;
+  const value = stem.replaceAll('-', ' ').replaceAll('_', ' ').trim().split(' ').filter(Boolean).join(' ');
   return value || 'Question image';
 }
 
