@@ -24,8 +24,8 @@ Do not label the platform production-ready because source code exists or a mock 
 - [ ] Threat-model authentication, tenant boundaries, privilege escalation, invitations, file access, exports, backups, and platform-owner functions.
 - [ ] Move privileged CBT timing, attempt creation, marking, score publication, payment confirmation, subscription activation, and audit writes to trusted server-side functions.
 - [ ] Add rate limiting, abuse protection, idempotency keys, replay protection, session revocation, secure headers, CSP, secret management, and security event monitoring.
-- [ ] Harden Apps Script iframe messaging with exact configured origin, source-window checks, per-request nonce validation, and tests. Never use wildcard postMessage targets for authenticated responses.
-- [x] The central Drive client now checks that gateway messages originate from its own request iframe as well as matching the per-request nonce. This blocks unrelated windows from spoofing a gateway response in the parent page; the Apps Script response still uses a wildcard target origin and requires a configured exact-origin design before this item can be closed.
+- [x] Harden the central Apps Script gateway response with an exact configured parent-origin allowlist, per-request nonce validation, and client-side source-window checks; document the required `ALLOWED_PARENT_ORIGINS` property.\n- [ ] Add automated tests for Apps Script origin rejection and gateway replay/forgery handling.
+- [x] The central Drive client checks that gateway messages originate from its own request iframe and match the per-request nonce. The Apps Script response now targets only an exact origin listed in `ALLOWED_PARENT_ORIGINS`; configure that property before redeploying the gateway.
 - [ ] Add data inventory, lawful-basis/consent records where required, retention schedules, export, correction, deletion/anonymisation, and breach response procedures.
 - [ ] Verify applicable Nigeria NDPA obligations and assess GDPR/FERPA/COPPA applicability with qualified counsel; do not claim certification by documentation alone.
 
@@ -38,7 +38,7 @@ Do not label the platform production-ready because source code exists or a mock 
 - [x] Add edit-time removal, reordering, and alternative-text controls for saved question and option images.
 - [ ] Store media metadata: storage provider, stable file/document ID, MIME type, byte size, dimensions, checksum, alt text, caption, ownership, and tenant ID. Avoid fragile expiring URLs.
 - [x] Restrict question-image uploads in the client to JPEG/PNG MIME types and support editing/removal/reordering/alt text.
-- [ ] Add server-side validation of actual file content and size, plus full upload/preview/replace workflow tests.
+- [x] Add Apps Script server-side JPEG/PNG signature checks and enforce the configured upload-size cap.\n- [ ] Add automated gateway tests for malformed image signatures, cross-origin requests, and full upload/preview/replace workflows.
 - [ ] Render image questions on desktop, tablet, and mobile; preserve images during navigation, saving, resuming, shuffling, printing, and review.
 - [ ] Add responsive sizing, tap-to-zoom/lightbox, keyboard-operable zoom, loading placeholders, broken-image recovery, descriptive alt text, and captions.
 - [ ] Add safe mathematical notation (MathJax/KaTeX), chemistry notation, tables, code snippets, and physics diagrams.
